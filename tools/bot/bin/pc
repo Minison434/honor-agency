@@ -1,0 +1,5 @@
+#!/bin/bash
+# Paperclip от имени Управляющего
+K=$HOME/honor-bot/paperclip.key; [ -s "$K" ] || { echo "Ключа Paperclip ещё нет: владелец не одобрил наём в Inbox" >&2; exit 1; }
+export PATH="${NODE_BIN:+$NODE_BIN:}$PATH" PAPERCLIP_API_KEY="$(cat "$K")"
+exec paperclipai "$@" --api-base "${PAPERCLIP_API_BASE:-http://127.0.0.1:3100}" --json

@@ -1,0 +1,67 @@
+{
+  "api_version": "v23.0",
+  "live": false,
+  "allow_budget": false,
+  "daily_limit": 5,
+  "daily_create_limit": 2,
+  "data_dir": "data",
+  "approvers": ["teamlead", "owner"],
+  "paperclip_company_id": "00000000-0000-0000-0000-000000000000",
+  "paperclip_teamlead_id": "00000000-0000-0000-0000-000000000001",
+  "clients": {
+    "stretch": {
+      "account": "act_000000000000001",
+      "mode": "full",
+      "protected": [{"name": "Main Camp", "id": "900000000000000001"}, {"name": "Bravo Main", "id": "900000000000000002"}],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {}
+    },
+    "coffee": {
+      "account": "act_000000000000002",
+      "mode": "full",
+      "protected": [],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {}
+    },
+    "bikes": {
+      "account": "act_000000000000003",
+      "mode": "watch_only",
+      "protected": [],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {}
+    },
+    "school": {
+      "account": "act_000000000000004",
+      "mode": "watch_only",
+      "protected": [],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {"banned_interests": ["ExampleInterest"]}
+    },
+    "bakery": {
+      "account": "act_000000000000005",
+      "mode": "watch_only",
+      "protected": [],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {}
+    },
+    "9primers": {
+      "account": "act_000000000000006",
+      "mode": "watch_only",
+      "protected": [],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {"banned_interests": ["ExampleInterest"]}
+    }
+  }
+}

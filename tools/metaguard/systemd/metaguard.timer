@@ -1,0 +1,10 @@
+[Unit]
+Description=metaguard: запуск каждый день в 07:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 UTC
+Persistent=true
+Unit=metaguard.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=metaguard: сбор и сводка по кабинетам Meta (только чтение)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=honor
+Group=honor
+WorkingDirectory=/opt/honor/metaguard
+ExecStart=/usr/bin/python3 -m metaguard.main --config /opt/honor/metaguard/config.json --token /opt/honor/meta.token --out /opt/honor/metaguard-data
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+TimeoutStartSec=3h
+
+[Install]
+WantedBy=multi-user.target

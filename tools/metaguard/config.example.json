@@ -1,0 +1,56 @@
+{
+  "api_version": "v23.0",
+  "accounts": [
+    {
+      "key": "stretch",
+      "id": "act_000000000000001",
+      "currency": "USD",
+      "timezone": null,
+      "mode": "full",
+      "etalons": {}
+    },
+    {
+      "key": "coffee",
+      "id": "act_000000000000002",
+      "currency": "USD",
+      "timezone": null,
+      "mode": "full",
+      "etalons": {}
+    },
+    {
+      "key": "bikes",
+      "id": "act_000000000000003",
+      "currency": "USD",
+      "timezone": null,
+      "mode": "observe",
+      "etalons": {}
+    },
+    {
+      "key": "school",
+      "id": "act_000000000000004",
+      "currency": "EUR",
+      "timezone": null,
+      "mode": "observe",
+      "etalons": {},
+      "watch_only": true
+    },
+    {
+      "key": "bakery",
+      "id": "act_000000000000005",
+      "currency": "UAH",
+      "timezone": null,
+      "mode": "observe",
+      "etalons": {},
+      "watch_only": true
+    },
+    {
+      "key": "9primers",
+      "id": "act_000000000000006",
+      "currency": "EUR",
+      "timezone": null,
+      "mode": "observe",
+      "etalons": {},
+      "watch_only": true
+    }
+  ]
+}

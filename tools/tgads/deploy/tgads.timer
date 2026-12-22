@@ -1,0 +1,9 @@
+[Unit]
+Description=tgads: ежедневный запуск в 09:00 по Киеву
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Europe/Kyiv
+Persistent=true
+
+[Install]
+WantedBy=timers.target

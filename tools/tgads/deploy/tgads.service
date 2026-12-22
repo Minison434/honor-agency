@@ -1,0 +1,11 @@
+[Unit]
+Description=tgads: сбор и правка объявлений Telegram Ads
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=honor
+WorkingDirectory=/opt/honor/tgads
+ExecStart=/opt/honor/tgads/venv/bin/python -m tgads --home /opt/honor/tgads run --live
+TimeoutStartSec=15min

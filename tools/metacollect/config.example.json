@@ -1,0 +1,38 @@
+{
+  "token_alert_client": "bakery",
+  "clients": {
+    "stretch": {
+      "act": "act_000000000000006",
+      "handle": "demo_stretch"
+    },
+    "school": {
+      "act": "act_000000000000007",
+      "handle": "demo_school"
+    },
+    "coffee": {
+      "act": "act_000000000000008",
+      "handle": null,
+      "observe_only": true
+    },
+    "bikes": {
+      "act": "act_000000000000009",
+      "handle": null,
+      "observe_only": true
+    },
+    "bakery": {
+      "act": "act_000000000000010",
+      "handle": null,
+      "observe_only": true
+    },
+    "9primers": {
+      "act": "act_000000000000001",
+      "handle": null,
+      "observe_only": true,
+      "chunked_acts": ["act_000000000000001"],
+      "acts": [
+        "act_000000000000001",
+        "act_000000000000002"
+      ]
+    }
+  }
+}

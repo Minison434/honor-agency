@@ -1,0 +1,12 @@
+config.json
+*.token
+token
+__pycache__/
+*.pyc
+.venv/
+.browsers/
+.pytest_cache/
+agents/build/
+*.key
+data/
+*.log

@@ -1,0 +1,15 @@
+{"metaguard_dir":"/opt/honor/metaguard-data","inbox_dir":"/srv/honor-inbox","state_dir":"/opt/honor/honor-bridge-data","asr_dir":"/var/tmp/honor-asr",
+"our_authors":["Manager","AGENCYHEAD"],
+"our_nicks":["AGENCYHEAD"],
+"work_words":["реклам","таргет","звіт","отчет","отчёт","бюджет","кампан","кабінет","кабинет","піксель","пиксель","статистик","охоплен","охват","просуван","продвиж","сайт"],
+"ignore_authors":["AutoBot |Notifications|","Сервис опросов"],
+"lookback_hours":48,"waiting_days":7,"sroki_lookback_days":45,"sroki_days":14,"stale_hours":26,"deviation_pct":30,
+"sroki":[],
+"keep_words":["9Primers"],
+"clients":[
+{"key":"stretch","mode":"полное ведение"},
+{"key":"coffee","mode":"запуск и аналитика","keywords":["кофейн","кава","coffee"]},
+{"key":"bikes","mode":"запускает СММ клиента","extra_reports":[{"path":"/opt/honor/tgads/report.txt","name":"tgads.txt"}],"extra_chats":["/srv/honor-inbox/coffee/telegram/smm/chat.md"],"keywords":["bikes","велосип"]},
+{"key":"school","mode":"только наблюдаем","fb_page_transitions":true,"mention_chats":["school_smm"],"out_dir":"/srv/honor-inbox/_svodka/school"},
+{"key":"bakery","mode":"только наблюдаем"},
+{"key":"9primers","mode":"только наблюдаем","out_dir":"/srv/honor-inbox/_svodka/9primers"}]}

@@ -1,0 +1,5 @@
+.venv/
+.browsers/
+__pycache__/
+.pytest_cache/
+config.json
