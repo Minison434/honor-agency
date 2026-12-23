@@ -182,7 +182,9 @@ class RefusalTests(ResolveBase):
     def test_lock_busy_refused(self):
         self.stuck_create()
         n = self.count()
-        with self.journal.lock():
+        from metaexec.journal import Journal  # другой экземпляр держит замок: свой повторный вход разрешён
+        other = Journal(self.journal.data_dir)
+        with other.lock():
             with self.assertRaisesRegex(Refusal, "занят"):
                 self.resolve()
         self.assertEqual(self.count(), n)

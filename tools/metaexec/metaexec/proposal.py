@@ -6,6 +6,7 @@ import re
 import unicodedata
 from datetime import datetime
 
+from metaexec import fixes as X
 from metaexec import names as N
 from metaexec.errors import Refusal
 
@@ -26,7 +27,10 @@ ACTION_KEYS = {
     "create_adset": {"type", "name", "campaign_id", "etalon_adset_id"},
     "copy_adset": {"type", "name", "source_adset_id", "campaign_id"},
     "budget": {"type", "object", "object_id", "from", "to"},
+    "replace_adset": {"type", "object", "object_id", "fix"},
 }
+for _fix in X.FIX_TYPES:
+    ACTION_KEYS[_fix] = {"type", "object", "object_id", "from", "to"}
 MAX_STR = 200
 MAX_ACTIONS = 20
 
@@ -120,8 +124,15 @@ def _validate_action(act, n):
     if typ not in ACTION_KEYS:
         raise Refusal("{}: неизвестный тип «{}»".format(where, typ))
     _check_keys(act, ACTION_KEYS[typ], where)
-    if "object" in act and act["object"] not in (
-            OBJECTS if typ in ("rename", "pause") else ("campaign", "adset")):
+    if typ == "enhancements_off":
+        allowed = ("ad",)
+    elif typ in X.TARGETING_FIXES or typ == "replace_adset":
+        allowed = ("adset",)
+    elif typ in ("rename", "pause"):
+        allowed = OBJECTS
+    else:
+        allowed = ("campaign", "adset")
+    if "object" in act and act["object"] not in allowed:
         raise Refusal("{}: недопустимый объект {!r}".format(where, act["object"]))
     if typ == "rename":
         _obj_id(act["object_id"], where)
@@ -147,6 +158,21 @@ def _validate_action(act, n):
         _obj_id(act["object_id"], where)
         _pos_int(act["from"], where + ": from")
         _pos_int(act["to"], where + ": to")
+    elif typ in X.FIX_TYPES:
+        _obj_id(act["object_id"], where)
+        X.check_schema(act, where)
+    elif typ == "replace_adset":
+        _obj_id(act["object_id"], where)
+        if act["object"] != "adset":
+            raise Refusal("{}: replace_adset — только object adset".format(where))
+        fix = act["fix"]
+        if not isinstance(fix, dict):
+            raise Refusal("{}: fix — объект с type, from, to".format(where))
+        _check_keys(fix, {"type", "from", "to"}, where + ": fix")
+        if fix["type"] not in X.TARGETING_FIXES:
+            raise Refusal("{}: fix.type — одно из исправлений targeting".format(where))
+        X.check_schema({"type": fix["type"], "object": "adset", "object_id": act["object_id"],
+                        "from": fix["from"], "to": fix["to"]}, where)
 
 
 def _check_proposal_keys(prop):
@@ -191,6 +217,8 @@ def validate_proposal(prop):
         raise Refusal("предложение: actions — список от 1 до {} действий".format(MAX_ACTIONS))
     for n, act in enumerate(acts, 1):
         _validate_action(act, n)
+    if any(isinstance(a, dict) and a.get("type") == "replace_adset" for a in acts) and len(acts) != 1:
+        raise Refusal("предложение: replace_adset — ровно одно действие в предложении")
     _check_duplicates(acts)
 
 

@@ -272,6 +272,7 @@ class Bot:
         self.files_dir = os.path.join(home, "files")
         self.outbox_dir = os.path.join(home, "outbox")
         self.sent_dir = os.path.join(self.outbox_dir, "sent")
+        self.shared_outbox = os.environ.get("BOT_SHARED_OUTBOX", "/var/lib/honor-outbox")
         self.pair_path = os.path.join(home, "pair_code")
         self.state_path = os.path.join(home, "state.json")
         for d in (home, self.files_dir, self.sent_dir, os.path.join(home, "work")):
@@ -533,8 +534,12 @@ class Bot:
         owner = self.state.get("owner_id")
         if owner is None:
             return
-        for path in sorted(glob(os.path.join(self.outbox_dir, "*.txt"))):
+        for path in sorted(glob(os.path.join(self.outbox_dir, "*.txt")) + glob(os.path.join(self.shared_outbox, "*.txt"))):
+            sent_dir = os.path.join(os.path.dirname(path), "sent")
             try:
+                os.makedirs(sent_dir, exist_ok=True)
+                if os.path.islink(path) or not (os.access(sent_dir, os.W_OK) and os.access(os.path.dirname(path), os.W_OK)):
+                    continue  # не уберём файл после отправки = слали бы его каждые 5 секунд
                 with open(path, encoding="utf-8", errors="replace") as f:
                     text = f.read()
                 for chunk in split_text(text):
@@ -543,9 +548,9 @@ class Bot:
                 log.warning("outbox send failed: %s", e)
                 continue
             name = os.path.basename(path)
-            dest = os.path.join(self.sent_dir, name)
+            dest = os.path.join(sent_dir, name)
             if os.path.exists(dest):
-                dest = os.path.join(self.sent_dir, f"{time.strftime('%Y%m%d-%H%M%S')}_{name}")
+                dest = os.path.join(sent_dir, f"{time.strftime('%Y%m%d-%H%M%S')}_{name}")
             os.replace(path, dest)
 
     def outbox_loop(self):

@@ -11,17 +11,20 @@ import urllib.request
 RETRY_CODES = {1, 2, 4, 17, 80004}
 RATE_CODES = {4, 17, 80004}
 UNKNOWN_CODES = {1, 2}  # при POST: неизвестно, выполнено ли действие
+# Ошибки лимита Meta: очередь останавливает запуск и не помечает заявку готовой
+LIMIT_CODES = {4, 17, 32, 613, 80004}
 
 _MASK = "***"
 _URL_RE = re.compile(r"https?://\S+")
 
 
 class GraphError(Exception):
-    def __init__(self, code, message, definitive=True):
+    def __init__(self, code, message, definitive=True, http=None):
         super().__init__(message)
         self.code = code
         self.message = message
         self.definitive = definitive
+        self.http = http  # HTTP-статус ответа Meta, если был ответ (иначе None)
 
 
 def read_token(path):
@@ -74,16 +77,18 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-class Graph:
+class ReadGraph:
+    """Только чтение (GET). Здесь нет метода записи и POST-кода."""
+
     def __init__(self, token, version="v23.0", opener=None, sleep=time.sleep,
-                 max_retries=5, timeout=90, allow_post=False):
+                 max_retries=5, timeout=90):
         self._token = token
         self._version = version
         self._opener = opener if opener is not None else _default_opener()
         self._sleep = sleep
         self._max_retries = max_retries
         self._timeout = timeout
-        self._allow_post = allow_post
+        self.limit_hit = False  # True, если Meta вернула ошибку лимита (LIMIT_CODES)
 
     def _clean(self, text):
         text = str(text)
@@ -162,6 +167,8 @@ class Graph:
             if kind == "ok":
                 return a
             if kind == "fail" or attempt >= self._max_retries:
+                if a in LIMIT_CODES:
+                    self.limit_hit = True
                 raise GraphError(a, self._clean(b))
             self._sleep(min(30 * 2 ** attempt, 300))
             attempt += 1
@@ -205,6 +212,15 @@ class Graph:
             seen.add(cur_after)
             after = cur_after
         return out
+
+class Graph(ReadGraph):
+    """Чтение и запись. Запись — одна попытка, только при allow_post=True."""
+
+    def __init__(self, token, version="v23.0", opener=None, sleep=time.sleep,
+                 max_retries=5, timeout=90, allow_post=False):
+        super().__init__(token, version=version, opener=opener, sleep=sleep,
+                         max_retries=max_retries, timeout=timeout)
+        self._allow_post = allow_post
 
     # --- запись: одна попытка, только при allow_post=True ---
 
@@ -258,7 +274,7 @@ class Graph:
         return (None, "HTTP {}".format(e.code), False)
 
     def _post_once(self, url, body):
-        """Возвращает (ok, data, code, msg, definitive). Ровно один вызов opener."""
+        """Возвращает (ok, data, code, msg, definitive, http). Ровно один вызов opener."""
         try:
             req = urllib.request.Request(
                 url, data=body, method="POST",
@@ -267,31 +283,31 @@ class Graph:
             raw = self._opener(req, self._timeout).read()
         except urllib.error.HTTPError as e:
             code, msg, definitive = self._post_http_error(e)
-            return (False, None, code, msg, definitive)
+            return (False, None, code, msg, definitive, e.code)
         except (urllib.error.URLError, TimeoutError, ConnectionError,
                 http.client.HTTPException):
-            return (False, None, None, "сетевая ошибка, выполнено ли действие неизвестно", False)
+            return (False, None, None, "сетевая ошибка, выполнено ли действие неизвестно", False, None)
         except Exception as e:
             return (False, None, None,
                     "внутренняя ошибка: {}, выполнено ли действие неизвестно".format(
-                        type(e).__name__), False)
+                        type(e).__name__), False, None)
         try:
             obj = json.loads(raw)
         except ValueError:
-            return (False, None, None, "битый JSON, выполнено ли действие неизвестно", False)
+            return (False, None, None, "битый JSON, выполнено ли действие неизвестно", False, None)
         except Exception as e:
             return (False, None, None,
-                    "внутренняя ошибка: {}".format(type(e).__name__), False)
+                    "внутренняя ошибка: {}".format(type(e).__name__), False, None)
         if not isinstance(obj, dict):
-            return (False, None, None, "неожиданный формат ответа", False)
+            return (False, None, None, "неожиданный формат ответа", False, None)
         if "error" in obj:
             code, msg, definitive = self._post_api_error(obj["error"])
-            return (False, None, code, msg, definitive)
+            return (False, None, code, msg, definitive, None)
         try:
-            return (True, scrub(obj, self._token), None, None, True)
+            return (True, scrub(obj, self._token), None, None, True, None)
         except Exception as e:
             return (False, None, None,
-                    "внутренняя ошибка: {}".format(type(e).__name__), False)
+                    "внутренняя ошибка: {}".format(type(e).__name__), False, None)
 
     def post(self, path, params=None):
         if not self._allow_post:
@@ -301,7 +317,7 @@ class Graph:
             raise GraphError(None, "путь не должен содержать URL", definitive=True)
         body = self._form(params)
         url = "https://graph.facebook.com/{}/{}".format(self._version, path.lstrip("/"))
-        ok, data, code, msg, definitive = self._post_once(url, body)
+        ok, data, code, msg, definitive, http = self._post_once(url, body)
         if ok:
             return data
-        raise GraphError(code, self._clean(msg), definitive=definitive) from None
+        raise GraphError(code, self._clean(msg), definitive=definitive, http=http) from None

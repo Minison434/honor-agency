@@ -16,6 +16,7 @@
 | NumPy | Подготовка звука для распознавания | [BSD-3-Clause](https://github.com/numpy/numpy/blob/main/LICENSE.txt) |
 | ffmpeg | Перекодирование голосовых | [LGPL 2.1 или новее; с некоторыми частями GPL 2 или новее](https://ffmpeg.org/legal.html), зависит от сборки |
 | Python 3.12 | Сторож, сводка, бот, запись | [PSF License Version 2](https://docs.python.org/3.12/license.html) |
+| PostgreSQL 18 (по желанию) | Проверка дампа базы в `tools/backup`; берётся из установки Paperclip или системы | [PostgreSQL License](https://www.postgresql.org/about/licence/) |
 | Node.js | Paperclip и запись в Microsoft 365 | [MIT](https://github.com/nodejs/node/blob/main/LICENSE) |
 | MCP-сервер meta-ads на 127.0.0.1:8765 | Инструмент Управляющего для Meta | Не подтверждено: программа сервера не входит в репозиторий и не названа |
 
@@ -45,3 +46,7 @@
 - Anthropic API и подписка Claude.
 
 Условия использования этих сервисов определяет их владелец. Читайте их на официальных страницах.
+
+## Башня (`tower/`)
+
+Библиотеки, модели людей и шрифты, которые лежат внутри репозитория: [tower/THIRD-PARTY.md](tower/THIRD-PARTY.md).

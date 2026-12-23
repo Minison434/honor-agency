@@ -50,7 +50,8 @@ class InstallExampleTests(unittest.TestCase):
             text = f.read()
         parser = build_parser()
         names = set(parser._subparsers._group_actions[0].choices)
-        self.assertEqual(names, {"journal-init", "journal-repair", "apply", "rollback", "resolve", "preflight", "sverka"})
+        self.assertEqual(names, {"journal-init", "journal-repair", "apply", "rollback", "resolve", "preflight", "sverka", "manual", "queue", "replace", "auto-queue", "alerts", "alert-close", "guard", "guard-status",
+                         "alert-test", "spend-units"})
         for name in names:
             with self.subTest(cmd=name):
                 self.assertIn(name, text)

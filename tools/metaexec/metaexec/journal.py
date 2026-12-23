@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import time
 from datetime import datetime, timezone
 
 from metaexec.errors import Refusal
@@ -15,6 +16,7 @@ LOCK_NAME = "lock"
 ACTION_EVENTS = ("intent", "done", "failed")
 CREATE_TYPES = ("create_campaign", "create_adset", "copy_adset")
 RESOLVED_EVENTS = ("resolved_done", "resolved_failed")
+LOCK_STEP = 0.1  # пауза между попытками взять замок при ожидании, с
 
 
 def _now_iso():
@@ -46,11 +48,17 @@ def _fsync_dir(path):
         os.close(fd)
 
 
+class JournalBusy(Refusal):
+    """Замок журнала занят другим процессом (после ожидания wait секунд). Не сжигает заявку."""
+
+
 class Journal:
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, wait=0):
         self.data_dir = data_dir
+        self.wait = wait  # сколько секунд ждать занятый замок (0 — сразу JournalBusy)
         self.path = os.path.join(data_dir, FILE_NAME)
         self.head_path = os.path.join(data_dir, HEAD_NAME)
+        self._depth = 0  # сколько раз этот экземпляр держит замок (lock реентерабельный)
         os.makedirs(data_dir, exist_ok=True)
 
     # --- голова журнала: count и sha256 последней строки ---
@@ -141,6 +149,12 @@ class Journal:
         return out
 
     def append(self, rec):
+        if self._depth:  # замок уже держит этот экземпляр
+            return self._append(rec)
+        with self.lock():  # чужой замок — Refusal
+            return self._append(rec)
+
+    def _append(self, rec):
         if not isinstance(rec, dict):
             raise Refusal("журнал: запись должна быть объектом")
         rec = dict(rec)
@@ -242,16 +256,32 @@ class Journal:
 
     @contextlib.contextmanager
     def lock(self):
-        path = os.path.join(self.data_dir, LOCK_NAME)
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-        try:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                raise Refusal("журнал занят: другой процесс держит блокировку") from None
+        """Замок журнала. Повторный вход в том же экземпляре — без второго flock.
+        Чужой экземпляр (или процесс), который держит замок, — Refusal."""
+        if self._depth:
+            self._depth += 1
             try:
                 yield self
             finally:
+                self._depth -= 1
+            return
+        path = os.path.join(self.data_dir, LOCK_NAME)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            deadline = time.monotonic() + self.wait
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise JournalBusy("журнал занят: другой процесс держит блокировку") from None
+                    time.sleep(LOCK_STEP)
+            self._depth = 1
+            try:
+                yield self
+            finally:
+                self._depth = 0
                 fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
@@ -311,13 +341,24 @@ class Journal:
                 closed.add(aid)
         return [(aid, pid) for aid, pid in created.items() if aid not in closed]
 
-    def count_today(self, account, now, types=None):
+    def today_keys(self, account, now, types=None):
+        """Ключи действий за сутки (UTC): action_id для intent; при types=None ещё (action_id,
+        "rollback") для rollback_intent откатов любого типа (П6, приёмка отката)."""
         day = now.astimezone(timezone.utc).date()
-        ids = set()
+        keys = set()
         for r in self.records():
-            if r.get("event") != "intent" or r.get("account") != account:
+            ev = r.get("event")
+            if r.get("account") != account:
                 continue
-            if types is not None and r.get("type") not in types:
+            if ev == "intent":
+                if types is not None and r.get("type") not in types:
+                    continue
+                key = r.get("action_id")
+            elif ev == "replace_start":  # замена группы считается и в общем, и в create-счётчике
+                key = r.get("action_id")
+            elif ev == "rollback_intent" and types is None:
+                key = (r.get("action_id"), "rollback")
+            else:
                 continue
             try:
                 ts = datetime.fromisoformat(r["ts"])
@@ -326,8 +367,11 @@ class Journal:
             if ts.tzinfo is None:
                 raise Refusal("журнал повреждён: ts без часового пояса")
             if ts.astimezone(timezone.utc).date() == day:
-                ids.add(r.get("action_id"))
-        return len(ids)
+                keys.add(key)
+        return keys
+
+    def count_today(self, account, now, types=None):
+        return len(self.today_keys(account, now, types))
 
     def latest_after(self, object_id):
         found = None

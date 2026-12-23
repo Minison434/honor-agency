@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Honor Agency. Башня</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<div class="app" id="app" data-mode="hero" data-phase="hero">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="scrim" aria-hidden="true"></div>
+  <header class="brand"><svg class="brand__mark" viewBox="0 0 1080 1080" aria-hidden="true"><!-- знак HA: копия img/ha-avatar.svg --><rect width="1080" height="1080" fill="#f6f1ea"/><g transform="translate(-26 0)"><path fill="#111111" d="M185 290h118v500H185zM423 290h118v500H423z"/><path fill="#c2410c" d="M303 595h120v105H303z"/><g transform="translate(22 0)"><path fill="#111111" d="M541 790 669 290h108l128 500H785L723 510 661 790z"/><path fill="#c2410c" d="M703 600h40l23 105h-86z"/></g></g></svg>Honor Agency<span class="brand__demo">Демо: клиенты и цифры вымышлены</span></header>
+
+  <section class="hero" aria-label="Башня агентства">
+    <p class="eyebrow">ИИ-агентство рекламы</p>
+    <h1>Honor Agency</h1>
+    <p class="hero__line" id="hero-line"></p>
+    <ul class="hero__asks" id="hero-asks" aria-label="Вопросы к вам"></ul>
+  </section>
+  <nav class="marks" id="marks" aria-label="Этажи отделов"></nav>
+  <aside class="card" id="card" aria-label="Выбранный этаж" aria-live="polite"></aside>
+
+  <nav class="crumbs" id="crumbs" aria-label="Где вы"></nav>
+  <div class="caption" id="caption"></div>
+  <aside class="scard" id="scard" aria-label="Рабочее место" hidden></aside>
+  <nav class="stops" id="stops" aria-label="Остановки на этаже"></nav>
+
+  <div id="curtain" aria-hidden="true"></div>
+  <div class="stats" id="stats" hidden></div>
+  <div class="hint" id="hint" role="status" hidden></div>
+  <div class="sr" id="live" aria-live="polite"></div>
+  <div class="nogl" id="nogl" style="display:none">
+    <div>
+      <p class="nogl__t">Honor Agency</p>
+      <p id="nogl-why">Этому устройству будет тяжело с объёмной башней.</p>
+      <p><a class="nogl__go" href="lite.html">Открыть лёгкую версию</a></p>
+      <p><button class="nogl__try" id="nogl-try" type="button">Всё равно открыть башню</button></p>
+    </div>
+  </div>
+</div>
+<script type="text/plain" id="bundle">/*JS*/</script>
+<script src="data.js"></script>
+<script>
+// Сторож слабых устройств, на старом JS. Сцена лежит текстом и запускается только если устройство её потянет.
+(function () {
+  var q = location.search, gl = false, modern = true, why = '';
+  try { gl = !!document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+  try { new Function('var a = {}; return a?.b ?? 1;'); } catch (e) { modern = e.name === 'EvalError'; } // EvalError: eval запрещён политикой пульта, браузер новый
+  var soft = false; // программный рендер: аппаратное ускорение выключено или видеокарта в чёрном списке
+  try { soft = gl && !document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); } catch (e) {}
+  var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+  if (!modern) why = 'Браузер на этом устройстве слишком старый для объёмной башни.';
+  else if (!gl) why = 'На этом устройстве нет WebGL2, объёмная башня не запустится.';
+  else if ((mem && mem <= 2) || (cores && cores <= 2)) why = 'На этом устройстве мало памяти, объёмной башне будет тяжело.';
+  else if (soft) why = 'Браузер рисует без видеокарты: аппаратное ускорение выключено. Объёмная башня пойдёт очень медленно.';
+  if (/[?&]lite=1/.test(q)) why = why || 'Включена лёгкая версия.';
+  if (/[?&]lite=0/.test(q) && gl && modern) why = '';
+  function start() {
+    var s = document.createElement('script');
+    s.text = document.getElementById('bundle').text;
+    document.body.appendChild(s);
+  }
+  if (!why) return start();
+  var box = document.getElementById('nogl'), btn = document.getElementById('nogl-try');
+  document.getElementById('nogl-why').innerHTML = why;
+  box.style.display = 'block';
+  document.getElementById('app').className += ' is-ready';
+  if (!gl || !modern) btn.style.display = 'none';
+  btn.onclick = function () { box.style.display = 'none'; start(); };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+data/
+status.md
+status.md.tmp
+token*
+__pycache__/
+config.json

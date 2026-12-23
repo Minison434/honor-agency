@@ -4,16 +4,19 @@
 Фабрика графа вызывается только после всех офлайн-проверок.
 """
 
+import hashlib
 import os
 import pwd
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 from metaexec import createrules as C
+from metaexec import fixes as X
 from metaexec import names as N
 from metaexec import proposal as P
 from metaexec.approval import Denied, Unavailable
-from metaexec.config import require_writable
+from metaexec.config import access_expired, get_client, require_writable
 from metaexec.errors import Refusal
 from metaexec.graph import RETRY_CODES, GraphError
 from metaexec.journal import CREATE_TYPES
@@ -110,7 +113,7 @@ def _kind_of(act):
 def _refs(act):
     """Список (роль, id, тип объекта): всё, что действие трогает или читает."""
     typ = act["type"]
-    if typ in ("rename", "pause", "budget"):
+    if typ in ("rename", "pause", "budget", "enhancements_off") or typ in X.TARGETING_FIXES:
         return [("object", act["object_id"], act["object"])]
     if typ == "create_adset":
         return [("campaign", act["campaign_id"], "campaign"),
@@ -135,6 +138,9 @@ def _describe(act):
     if typ == "budget":
         return "budget {} {}: {} → {}".format(act["object"], act["object_id"],
                                               act["from"], act["to"])
+    if typ in X.FIX_TYPES:
+        return "{} {} {}: {} → {}".format(typ, act["object"], act["object_id"],
+                                          X.canon(act["from"]), X.canon(act["to"]))
     if typ == "create_campaign":
         return "create_campaign «{}» ({})".format(act["name"], act["objective"])
     if typ == "create_adset":
@@ -191,6 +197,14 @@ def _need_ids(client, live):
                       "(dry-run покажет найденные)")
 
 
+AGE_EXPANSION_MSG = ("выключение advantage audience и сужение возраста одной группы нельзя делать "
+                     "одним предложением. Сначала отдельное предложение audience_expansion_off, "
+                     "затем preflight: если в targeting остался age_range, возраст задать вручную "
+                     "в Ads Manager; иначе новое предложение targeting_age")
+
+
+
+
 def _check_static(prop, cfg, client, owned):
     direct = {p["id"] for p in client["protected"] if p["id"]}
     if any(a["type"] in CREATE_ADSET_TYPES for a in prop["actions"]):
@@ -222,7 +236,6 @@ def _check_static(prop, cfg, client, owned):
             if act["etalon_adset_id"] not in client["etalon_create_adsets"]:
                 raise Refusal("{}: эталон {} не в etalon_create_adsets".format(
                     where, act["etalon_adset_id"]))
-
 
 def _check_similar_name(name, client, where):
     for item in client["protected"]:
@@ -263,8 +276,12 @@ def _statuses(recs, prop, ph):
     return st
 
 
-def _protected_set(graph, account, client, out=print, live=False):
-    """Все id, которые нельзя трогать: защищённые объекты, похожие по имени, и их дочерние."""
+def _protected_set(graph, account, client, out=print, live=False, parents=None):
+    """Все id, которые нельзя трогать: защищённые объекты, похожие по имени, и их дочерние.
+
+    parents (множество, если передано): родители защищённых потомков — кампания и группа
+    защищённого объявления, кампания защищённой группы. В результат не входят.
+    """
     prot = client["protected"]
     if not prot:
         return set()
@@ -323,14 +340,55 @@ def _protected_set(graph, account, client, out=print, live=False):
     for a in ads:
         if str(a.get("campaign_id")) in p_camps or str(a.get("adset_id")) in p_groups:
             result.add(str(a.get("id")))
+    if parents is not None:
+        group_by_id = {str(g.get("id")): g for g in groups}
+        ad_by_id = {str(a.get("id")): a for a in ads}
+        for oid in p_ads:
+            a = ad_by_id.get(oid)
+            if a is None or not a.get("adset_id") or not a.get("campaign_id"):
+                raise Refusal("защищённое объявление {} в кабинете {}: не удалось прочитать "
+                              "группу или кампанию, действие запрещено".format(oid, account))
+            parents.add(str(a["adset_id"]))
+            parents.add(str(a["campaign_id"]))
+        for oid in p_groups:
+            g = group_by_id.get(oid)
+            if g is None or not g.get("campaign_id"):
+                raise Refusal("защищённая группа {} в кабинете {}: не удалось прочитать "
+                              "кампанию, действие запрещено".format(oid, account))
+            parents.add(str(g["campaign_id"]))
     return result
+
+
+class _Guard:
+    """Обёртка графа: перед каждой записью (post) проверяет срок разового клиента по clock()."""
+
+    def __init__(self, graph, client_key, client, clock):
+        self._graph = graph
+        self._key = client_key
+        self._client = client
+        self._clock = clock
+
+    def post(self, path, params=None):
+        if access_expired(self._key, self._client, self._clock()):
+            raise Refusal("клиент «{}»: доступ по разовому заказу закончился {}, запись запрещена"
+                          .format(self._key, self._client["access_until"]))
+        return self._graph.post(path, params)
+
+    def __getattr__(self, name):
+        return getattr(self._graph, name)
+
+
+def _default_clock(now):
+    """Часы по умолчанию: now плюс прошедшее с начала вызова (time.monotonic)."""
+    t0 = time.monotonic()
+    return lambda: now + timedelta(seconds=time.monotonic() - t0)
 
 
 # ---------- исполнение предложения ----------
 
 class _Run:
     def __init__(self, prop, ph, journal, graph, now, out, live, accepted_by=None, client=None,
-                 no_pause=()):
+                 no_pause=(), clock=None):
         self.prop = prop
         self.client = client
         self.no_pause = {str(x) for x in no_pause}
@@ -342,6 +400,7 @@ class _Run:
         self.journal = journal
         self.graph = graph
         self.now = now
+        self.clock = clock if clock is not None else (lambda: now)
         self.out = out
         self.live = live
 
@@ -354,7 +413,7 @@ class _Run:
     def write(self, base, event, kind, oid, before, request, response, after, note=""):
         if event != "intent":  # отметка приёмки плана — только в intent первого создания
             base = {k: v for k, v in base.items() if k != "plan_check"}
-        _emit(self.journal, self.live, _record(base, self.now, event, kind, oid, before,
+        _emit(self.journal, self.live, _record(base, self.clock(), event, kind, oid, before,
                                                request, response, after, note))
 
     def snap(self, oid, kind):
@@ -822,8 +881,37 @@ def _check_budget_window(act, aid, journal, now):
                 act["object_id"], r.get("action_id")))
 
 
+def is_manual(rec):
+    """Запись ручной правки (manual_plan/manual_match/...): к инструментальным действиям не относится."""
+    return str(rec.get("event") or "").startswith("manual_")
+
+
+def _manual_busy(journal, pid):
+    if any(r.get("proposal") == pid and is_manual(r) for r in journal.records()):
+        raise Refusal("предложение {}: в журнале есть ручные записи manual_* (правки targeting и "
+                      "enhancements), id занят, нужен новый".format(pid))
+
+
+def _ids_text(pid, idx):
+    return ", ".join("{}#{}".format(pid, j) for j in sorted(idx)) or "нет"
+
+
+def _recheck_write(run, act, base, i, plan_item, graph, account):
+    """Перед записью: объекты действия заново из Graph, precheck заново. None | текст расхождения."""
+    try:
+        snaps = {role: _snap(graph, account, oid, kind) for role, oid, kind in _refs(act)}
+        run.precheck(act, snaps)
+        if plan_item is not None:
+            spec = run.spec(base, act, snaps, i)
+            if C.plan_hash([spec["item"]]) != C.plan_hash([plan_item["item"]]):
+                return "план элемента изменился (эталон или кампания)"
+    except Refusal as err:
+        return str(err)
+    return None
+
+
 def _apply_body(prop, ph, cfg, client, journal, graph_factory, live, now, out,
-                accepted_by=None, plan_hash=None):
+                accepted_by=None, plan_hash=None, clock=None):
     pid = prop["id"]
     account = prop["account"]
     acts = prop["actions"]
@@ -851,13 +939,15 @@ def _apply_body(prop, ph, cfg, client, journal, graph_factory, live, now, out,
         raise Refusal("дневной лимит создания исчерпан для {}: новых {}, лимит {}".format(
             account, len(new_creates), cfg["daily_create_limit"]))
 
-    graph = graph_factory(live)
-    prot = _protected_set(graph, account, client, out=out, live=live)
+    graph = _Guard(graph_factory(live), prop["client"], client,
+                   clock if clock is not None else _default_clock(now))
+    parents = set()
+    prot = _protected_set(graph, account, client, out=out, live=live, parents=parents)
     no_pause = set(prot) | {str(x) for a in acts for _, x, _ in _refs(a) if x}
     no_pause |= {str(x) for x in client.get("etalon_create_adsets") or []}
     no_pause |= {str(x) for x in client.get("etalon_copy_adsets") or []}
     run = _Run(prop, ph, journal, graph, now, out, live, accepted_by, client=client,
-               no_pause=no_pause)
+               no_pause=no_pause, clock=clock)
     # Повтор: созданные объекты уже изменили план, строку приёмки с планом первого прогона
     # сверять нельзя; остаётся --plan-hash (как раньше).
     repeat = any(st[i] is not None for i in st if acts[i - 1]["type"] in CREATE_TYPES)
@@ -870,7 +960,18 @@ def _apply_body(prop, ph, cfg, client, journal, graph_factory, live, now, out,
             if oid in prot:
                 raise Refusal("действие #{}: {} {} защищён, действие запрещено".format(
                     i, role, oid))
+            # B: родитель защищённого потомка запрещён только там, где объект меняется
+            if role == "object" and oid in parents:
+                raise Refusal("действие #{}: {} {} содержит защищённый объект, действие "
+                              "запрещено".format(i, role, oid))
             snaps[role] = _snap(graph, account, oid, kind)
+        if (st[i] is None and act["type"] in CREATE_ADSET_TYPES
+                and str(act["campaign_id"]) in parents):
+            camp = snaps["campaign"]
+            if (_int_or_none(camp.get("daily_budget")) or 0) > 0 or (
+                    _int_or_none(camp.get("lifetime_budget")) or 0) > 0:
+                out("ВНИМАНИЕ: у кампании общий бюджет: новая группа после включения человеком "
+                    "будет делить его с защищённым объектом")
         if st[i] is None:
             run.precheck(act, snaps)
         snapmap[i] = snaps
@@ -918,6 +1019,22 @@ def _apply_body(prop, ph, cfg, client, journal, graph_factory, live, now, out,
                 else:
                     check = {"plan": accepted_plan, "items": items}
 
+    ran = set()
+
+    def guard(i, base, act, plan_item):
+        """Перед каждым intent/повтором: from, статус, имя, эталон заново. Расхождение = стоп."""
+        why = _recheck_write(run, act, base, i, plan_item, graph, account)
+        if why is None:
+            return
+        done = {j for j in st if st[j] == "done"} | ran
+        msg = "выполнено: {}; не выполнено: {}".format(
+            _ids_text(pid, done), _ids_text(pid, [j for j in todo if j >= i]))
+        refs = _refs(act)
+        run.write(base, "stopped", _kind_of(act), refs[0][1] if refs else None,
+                  None, None, None, None, "{}; {}".format(why, msg))
+        raise Refusal("действие {} не выполнено: {} ({}); запись остановлена".format(
+            base["action_id"], why, msg))
+
     first_create = next((i for i in todo if st[i] is None and acts[i - 1]["type"] in CREATE_TYPES),
                         None)
     prefix = "план: " if not live else ""
@@ -933,6 +1050,7 @@ def _apply_body(prop, ph, cfg, client, journal, graph_factory, live, now, out,
         if st[i] is None:
             out(prefix + "#{} {}".format(i, _describe(act)))
             if live:
+                guard(i, base, act, plans.get(i))
                 run.execute(base, act, snapmap[i], intent=True)
         elif st[i] == "created":
             rec = journal.last_record(aid, "created")
@@ -950,8 +1068,10 @@ def _apply_body(prop, ph, cfg, client, journal, graph_factory, live, now, out,
                     run.created(base, _kind_of(act), oid, req, None)
                     run.resume(base, act, oid, req, None, note=note)
                 else:
+                    guard(i, base, act, None)
                     run.execute(base, act, snapmap[i], intent=True,
                                 before=intent_rec.get("before"))
+        ran.add(i)
         count += 1
     if live:
         out("выполнено действий: {}".format(count))
@@ -997,7 +1117,7 @@ def _pending_actions(prop_hash, journal):
     return out
 
 
-def _acceptance_fail(err, prop, prop_hash, journal, now, live):
+def _acceptance_fail(err, prop, prop_hash, journal, now, live, clock=None):
     """Приёмка отказала: недоведённые действия этого предложения → unknown (только live)."""
     if not live:
         pend = _pending_actions(prop_hash, journal)
@@ -1015,7 +1135,7 @@ def _acceptance_fail(err, prop, prop_hash, journal, now, live):
                 intent = [r for r in rs if r.get("event") == "intent"]
                 src = created[-1] if created else intent[-1]
                 oid = created[-1].get("object_id") if created else None
-                rec = _record(base, now, "unknown", src.get("object"), oid,
+                rec = _record(base, clock() if clock is not None else now, "unknown", src.get("object"), oid,
                               intent[-1].get("before") if intent else None,
                               intent[-1].get("request") if intent else None, None, None,
                               "приёмка: {}".format(err))
@@ -1028,7 +1148,7 @@ def _acceptance_fail(err, prop, prop_hash, journal, now, live):
                   "в Ads Manager, затем resolve".format(err, ids, tail))
 
 
-def _approve_step(prop, prop_hash, journal, now, live, out, approve):
+def _approve_step(prop, prop_hash, journal, now, live, out, approve, clock=None):
     """Приёмка. approve(prop, sha, now) -> accepted_by. Возвращает accepted_by или None (dry-run)."""
     if approve is None:
         if live:
@@ -1046,12 +1166,31 @@ def _approve_step(prop, prop_hash, journal, now, live, out, approve):
     try:
         return approve(prop, prop_hash, now)
     except Denied as err:
-        _acceptance_fail(err, prop, prop_hash, journal, now, live)
+        _acceptance_fail(err, prop, prop_hash, journal, now, live, clock)
     return None  # _acceptance_fail всегда бросает
 
 
+def _no_write_fix(typ):
+    return Refusal("действие {} инструмент в Meta не пишет: используйте manual plan".format(typ))
+
+
+REPLACE_TYPE = "replace_adset"
+
+
+def _no_replace_here(act):
+    if act["type"] == REPLACE_TYPE:
+        raise Refusal("действие replace_adset: замена группы делается командой replace, "
+                      "не apply")
+
+
+def is_replace_action(journal, action_id):
+    """Действие принадлежит замене группы (есть записи replace_* с этим action_id)."""
+    return any(r.get("type") == REPLACE_TYPE and r.get("action_id") == action_id
+               for r in journal.records())
+
+
 def apply_proposal(prop, prop_hash, cfg, journal, graph_factory, live, now, out=print,
-                   approve=None, plan_hash=None):
+                   approve=None, plan_hash=None, clock=None):
     """Исполняет принятое предложение. Возвращает число действий (dry-run: запланированных).
 
     approve — приёмка через Paperclip или терминал владельца; обязательна для live.
@@ -1061,7 +1200,13 @@ def apply_proposal(prop, prop_hash, cfg, journal, graph_factory, live, now, out=
     if not isinstance(prop_hash, str) or not prop_hash:
         raise Refusal("нет хэша предложения")
     P.validate_proposal(prop)
-    client = require_writable(cfg, prop["client"], prop["account"])
+    for act in prop["actions"]:
+        if act["type"] in X.FIX_TYPES:
+            raise _no_write_fix(act["type"])
+        _no_replace_here(act)
+    from metaexec import replace as R  # ленивый импорт: replace зависит от executor
+    R.check_objects_free(prop, journal)  # объект в незавершённой замене — отказ до сети
+    client = require_writable(cfg, prop["client"], prop["account"], now)
     _need_ids(client, live)
     if journal.stopped(prop["client"]):
         raise Refusal("остановлено: есть STOP-файл")
@@ -1069,14 +1214,19 @@ def apply_proposal(prop, prop_hash, cfg, journal, graph_factory, live, now, out=
     _check_static(prop, cfg, client, owned)
     if live:
         journal.require_initialized()  # офлайн: до любого запроса к Paperclip и Meta
-    accepted_by = _approve_step(prop, prop_hash, journal, now, live, out, approve)
+    _manual_busy(journal, prop["id"])  # до приёмки и сети
+    clock = clock if clock is not None else _default_clock(now)
+    accepted_by = _approve_step(prop, prop_hash, journal, now, live, out, approve, clock)
+    if live and access_expired(prop["client"], client, clock()):
+        raise Refusal("клиент «{}»: доступ по разовому заказу закончился {}, запись запрещена"
+                      .format(prop["client"], client["access_until"]))
     if live:
         with journal.lock():
             journal.require_initialized()
             return _apply_body(prop, prop_hash, cfg, client, journal, graph_factory,
-                               live, now, out, accepted_by, plan_hash)
+                               live, now, out, accepted_by, plan_hash, clock)
     return _apply_body(prop, prop_hash, cfg, client, journal, graph_factory, live, now, out,
-                       accepted_by, plan_hash)
+                       accepted_by, plan_hash, clock)
 
 
 # ---------- откат ----------
@@ -1101,11 +1251,9 @@ def _rb_plan(typ, rec, pre):
     return ({"name": new, "status": PAUSED},
             (lambda a: a.get("name") == new and a.get("status") == PAUSED))
 
-
 def _same_state(cur, snap):
     return all(cur.get(k) == snap.get(k) for k in ("name", "status", "daily_budget",
                                                    "updated_time"))
-
 
 def _rb_field_matches(typ, rec, cur):
     after = rec.get("after") or {}
@@ -1115,10 +1263,10 @@ def _rb_field_matches(typ, rec, cur):
         return _int_or_none(cur.get("daily_budget")) == _int_or_none(after.get("daily_budget"))
     return cur.get("name") == after.get("name") and cur.get("status") == after.get("status")
 
-
 class _Rb:
-    def __init__(self, rec, journal, graph, live, now, out):
+    def __init__(self, rec, journal, graph, live, now, out, clock=None):
         self.rec = rec
+        self.clock = clock if clock is not None else (lambda: now)
         self.journal = journal
         self.graph = graph
         self.live = live
@@ -1130,7 +1278,7 @@ class _Rb:
                      "accepted_by": rec.get("accepted_by"), "type": rec["type"]}
 
     def emit(self, event, kind, oid, before, request, response, after, note=""):
-        _emit(self.journal, self.live, _record(self.base, self.now, event, kind, oid, before,
+        _emit(self.journal, self.live, _record(self.base, self.clock(), event, kind, oid, before,
                                                request, response, after, note))
 
     def send(self, oid, kind, params, ok, pre):
@@ -1156,8 +1304,66 @@ class _Rb:
         self.out("откат {} выполнен".format(aid))
 
 
-def _rollback_body(action_id, cfg, journal, graph_factory, live, now, out):
-    recs = [r for r in journal.records() if r.get("action_id") == action_id]
+def _rb_hash(rec, params, cur):
+    """П6/А: sha256 плана отката: что уйдёт в Graph и что сейчас в Meta (через X.norm)."""
+    doc = {"action_id": rec.get("action_id"), "object_id": rec.get("object_id"),
+           "type": rec.get("type"), "params": X.norm(params),
+           "current": X.norm({k: cur.get(k) for k in ("name", "status", "daily_budget",
+                                                      "targeting")})}
+    return hashlib.sha256(X.canon(doc).encode("utf-8")).hexdigest()
+
+
+def _rb_gate(rec, params, cur, live, now, out, plan_hash, approve):
+    """А: план и хэш для любого отката. В live — plan_hash и приёмка владельцем.
+    Дневной лимит на откат не действует: откат не застревает из-за лимита."""
+    aid = rec["action_id"]
+    digest = _rb_hash(rec, params, cur)
+    out("план отката sha256: {}".format(digest))
+    out("откат {} отправит: {}".format(aid, X.canon(params)))
+    if not live:
+        return
+    if not isinstance(plan_hash, str) or plan_hash != digest:
+        raise Refusal("откат {}: --plan-hash не совпал с планом отката (sha256 {}), "
+                      "повторите dry-run".format(aid, digest))
+    if approve is None:
+        raise Refusal("откат {}: в live нужен --owner-ok (приёмка владельцем)".format(aid))
+    approve(None, digest, now)
+
+
+def _rb_reverify(rec, client, graph, journal, clock, out, plan_hash, oid, kind, pre,
+                 state_check):
+    """После приёмки (live): STOP, срок, защита, новый снимок. План обязан совпасть с plan_hash.
+    pre None — план по новому снимку; иначе по before из rollback_intent (довыполнение).
+    Возвращает (снимок, params, ok)."""
+    aid = rec["action_id"]
+    account = rec["account"]
+    if journal.stopped(rec["client"]):
+        raise Refusal("остановлено: есть STOP-файл")
+    if access_expired(rec["client"], client, clock()):
+        raise Refusal("откат {}: клиент «{}»: доступ по разовому заказу закончился {}, откат "
+                      "запрещён".format(aid, rec["client"], client["access_until"]))
+    parents = set()
+    prot = _protected_set(graph, account, client, out=out, live=True, parents=parents)
+    if oid in prot:
+        raise Refusal("объект {} защищён, откат запрещён".format(oid))
+    if oid in parents:
+        raise Refusal("объект {} содержит защищённый объект, действие запрещено".format(oid))
+    cur = _snap(graph, account, oid, kind)
+    params, ok = _rb_plan(rec.get("type"), rec, pre if pre is not None else cur)
+    if _rb_hash(rec, params, cur) != plan_hash:
+        raise Refusal("откат {}: объект изменился во время приёмки, повторите dry-run".format(aid))
+    state_check(cur)
+    return cur, params, ok
+
+def _rollback_body(action_id, cfg, journal, graph_factory, live, now, out,
+                   approve=None, plan_hash=None, clock=None):
+    all_recs = [r for r in journal.records() if r.get("action_id") == action_id]
+    recs = [r for r in all_recs if not is_manual(r)]
+    for r in recs:
+        if r.get("type") in X.FIX_TYPES:
+            raise _no_write_fix(r.get("type"))
+    if not recs and any(r.get("type") in X.FIX_TYPES for r in all_recs):
+        raise _no_write_fix(next(r.get("type") for r in all_recs if r.get("type") in X.FIX_TYPES))
     done = [r for r in recs if r.get("event") == "done"]
     events = [r.get("event") for r in recs]
     if any(isinstance(e, str) and e.startswith("resolved_") for e in events):
@@ -1179,7 +1385,7 @@ def _rollback_body(action_id, cfg, journal, graph_factory, live, now, out):
         raise Refusal("откат паузы = включение показа, запрещено всегда; включить вручную")
     if typ not in ROLLBACK_TYPES:
         raise Refusal("откат: неизвестный тип «{}»".format(typ))
-    client = require_writable(cfg, rec.get("client"), rec.get("account"))
+    client = require_writable(cfg, rec.get("client"), rec.get("account"), now)
     _need_ids(client, live)
     if journal.stopped(rec["client"]):
         raise Refusal("остановлено: есть STOP-файл")
@@ -1190,12 +1396,15 @@ def _rollback_body(action_id, cfg, journal, graph_factory, live, now, out):
     kind = rec.get("object")
     if not isinstance(oid, str) or kind not in FIELDS:
         raise Refusal("откат: в журнале нет объекта")
-    graph = graph_factory(live)
-    prot = _protected_set(graph, account, client, out=out, live=live)
+    graph = _Guard(graph_factory(live), rec["client"], client, clock)
+    parents = set()
+    prot = _protected_set(graph, account, client, out=out, live=live, parents=parents)
     if oid in prot:
         raise Refusal("объект {} защищён, откат запрещён".format(oid))
+    if oid in parents:
+        raise Refusal("объект {} содержит защищённый объект, действие запрещено".format(oid))
     current = _snap(graph, account, oid, kind)
-    rb = _Rb(rec, journal, graph, live, now, out)
+    rb = _Rb(rec, journal, graph, live, now, out, clock)
 
     pend = [r for r in recs if r.get("event") == "rollback_intent"]
     if pend:
@@ -1207,35 +1416,59 @@ def _rollback_body(action_id, cfg, journal, graph_factory, live, now, out):
             rb.emit("rollback_done", kind, oid, pre, None, None, current, "сверка")
             out("откат {}: уже в целевом состоянии, дописано rollback_done".format(action_id))
             return
-        if not _same_state(current, pre):
-            raise Refusal("объект {} не в исходном и не в целевом состоянии отката, "
-                          "проверить вручную".format(oid))
+
+        def pend_state(cur):
+            if not _same_state(cur, pre):
+                raise Refusal("объект {} не в исходном и не в целевом состоянии отката, "
+                              "проверить вручную".format(oid))
+
+        pend_state(current)
+        _rb_gate(rec, params, current, live, now, out, plan_hash, approve)
+        if live:
+            current, params, ok = _rb_reverify(rec, client, graph, journal, clock, out,
+                                               plan_hash, oid, kind, pre, pend_state)
         rb.send(oid, kind, params, ok, pre)
         return
 
     la = journal.latest_after(oid)
-    if la is None or not _same_state(current, la):
-        raise Refusal("объект {} изменён после нашего действия".format(oid))
-    if not _rb_field_matches(typ, rec, current):
-        raise Refusal("объект {}: значение поля не совпало с записью after".format(oid))
+
+    def fresh_state(cur):
+        if la is None or not _same_state(cur, la):
+            raise Refusal("объект {} изменён после нашего действия".format(oid))
+        if not _rb_field_matches(typ, rec, cur):
+            raise Refusal("объект {}: значение поля не совпало с записью after".format(oid))
+
+    fresh_state(current)
     params, ok = _rb_plan(typ, rec, current)
+    _rb_gate(rec, params, current, live, now, out, plan_hash, approve)
+    if live:
+        current, params, ok = _rb_reverify(rec, client, graph, journal, clock, out, plan_hash,
+                                           oid, kind, None, fresh_state)
     rb.emit("rollback_intent", kind, oid, current, {"path": oid, "params": params},
             None, None)
     rb.send(oid, kind, params, ok, current)
 
+def rollback(action_id, cfg, journal, graph_factory, live, now, out=print,
+             approve=None, plan_hash=None, clock=None):
+    """Откатывает одно выполненное действие. Паузу не откатывает никогда.
 
-def rollback(action_id, cfg, journal, graph_factory, live, now, out=print):
-    """Откатывает одно выполненное действие. Паузу не откатывает никогда."""
+    В live: plan_hash (sha256 из dry-run) и approve (приёмка владельцем). Правки targeting и
+    enhancements_off откатываются только руками (см. manual)."""
     live = _live_flag(cfg, live)
     _check_now(now)
+    if is_replace_action(journal, action_id):
+        raise Refusal("откат замены группы не делается этой командой: см. replace")
     if not isinstance(action_id, str) or not action_id:
         raise Refusal("откат: нужен action_id")
+    clock = clock if clock is not None else _default_clock(now)
     if live:
         with journal.lock():
             journal.require_initialized()
-            _rollback_body(action_id, cfg, journal, graph_factory, live, now, out)
+            _rollback_body(action_id, cfg, journal, graph_factory, live, now, out,
+                           approve, plan_hash, clock)
         return None
-    _rollback_body(action_id, cfg, journal, graph_factory, live, now, out)
+    _rollback_body(action_id, cfg, journal, graph_factory, live, now, out,
+                   approve, plan_hash, clock)
     return None
 
 
@@ -1268,10 +1501,15 @@ def _resolve_check_args(action_id, as_, reason, prop_hash):
     return text
 
 
+
+
 def _resolve_body(action_id, as_, text, prop_hash, journal, now, out):
-    recs = [r for r in journal.records() if r.get("action_id") == action_id]
-    if not recs:
+    all_recs = [r for r in journal.records() if r.get("action_id") == action_id]
+    if not all_recs:
         raise Refusal("resolve: действие {} не найдено в журнале".format(action_id))
+    recs = [r for r in all_recs if not is_manual(r)]
+    if not recs:
+        raise Refusal("resolve: действие {} не недоведено, закрывать нечего".format(action_id))
     if {r.get("hash") for r in recs} != {prop_hash}:
         raise Refusal("resolve: --hash не совпадает с хэшем предложения в журнале")
     events = [r.get("event") for r in recs]
@@ -1307,19 +1545,19 @@ def _resolve_body(action_id, as_, text, prop_hash, journal, now, out):
     else:
         out("НЕ наш по журналу: пауза запрещена, смотреть в Ads Manager")
 
-
 def resolve(action_id, as_, reason, prop_hash, cfg, journal, now, out=print):
-    """Ручное закрытие недоведённого действия: resolved_done | resolved_failed.
+    """Ручное закрытие недоведённого действия: resolved_done | resolved_failed. Сети нет, токен не нужен.
 
-    Сети нет, токен не нужен. Объект этим не становится нашим (см. journal.owned_ids).
-    cfg не используется: закрытие касается только журнала.
+    Объект этим не становится нашим (см. journal.owned_ids). Правки targeting и enhancements
+    закрываются так же; их состояние сверяет manual check.
     """
     _check_now(now)
+    if is_replace_action(journal, action_id):
+        raise Refusal("закрытие вручную действия замены группы не делается: см. replace")
     text = _resolve_check_args(action_id, as_, reason, prop_hash)
     with journal.lock():
         journal.require_initialized()
         _resolve_body(action_id, as_, text, prop_hash, journal, now, out)
-
 
 # ---------- ремонт журнала ----------
 

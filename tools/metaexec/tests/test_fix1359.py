@@ -48,7 +48,7 @@ class Fix1(Base):
         self.factory.calls.clear()
         cfg = _cfg_protected(self.data_dir, [{"name": "Demo Dir", "id": ""}])
         with self.assertRaisesRegex(Refusal, "впишите id"):
-            self.rollback("p1#1", cfg=cfg)
+            self.rollback("p1#1", cfg=cfg, plan_hash=None)  # без dry-run: factory до отказа не звать
         self.assertEqual(self.factory.calls, [])
 
     def test_dry_run_empty_id_prints_found_ids(self):

@@ -3,6 +3,8 @@ import hashlib
 import io
 import json
 import os
+import re
+import sys
 import shutil
 import tempfile
 import unittest
@@ -188,6 +190,24 @@ class CopyAdsetCliTests(CliBase):
         self.assertEqual(len(self.posts()), 2)
 
 
+class _OwnerTTY:
+    """Терминал владельца для --owner-ok: читает одну строку (как tests.test_approval.OwnerTTY)."""
+
+    def __init__(self, line):
+        self.line = line
+
+    def isatty(self):
+        return True
+
+    def readline(self):
+        return self.line
+
+
+class _TTYStdin(io.StringIO):
+    def isatty(self):
+        return True
+
+
 class RollbackTests(CliBase):
     def test_rollback_dry_run_writes_nothing(self):
         self.write_cfg(make_cfg(live=True))
@@ -199,10 +219,21 @@ class RollbackTests(CliBase):
         self.assertEqual(self.meta.objs["1001"]["name"], "Camp A2")
 
     def test_rollback_live_restores_name(self):
-        self.write_cfg(make_cfg(live=True))
+        cfg = make_cfg(live=True)
+        cfg["approvers"] = ["teamlead", "owner"]  # А: откат в live = --plan-hash и --owner-ok
+        self.write_cfg(cfg)
         path = self.write_json("prop.json", make_prop())
         self.run_live(path)
-        self.assertEqual(self.run_cli("rollback", "p1#1", "--live"), 0)
+        self.assertEqual(self.run_cli("rollback", "p1#1"), 0)
+        h = re.search(r"план отката sha256: ([0-9a-f]{64})", self.stdout).group(1)
+        out, err = _TTYStdin(), io.StringIO()  # --owner-ok требует tty на stdin и stdout
+        argv = ["--config", self.cfg_path, "--token-file", self.token, "rollback", "p1#1",
+                "--live", "--plan-hash", h, "--owner-ok"]
+        with mock.patch.object(sys, "stdin", _TTYStdin()), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(argv, opener=self.opener, now=NOW, paperclip_opener=FakePaperclip(),
+                            tty=_OwnerTTY(h + "\n"))
+        self.assertEqual(code, 0, err.getvalue())
         self.assertEqual(self.meta.objs["1001"]["name"], "Camp A")
 
 

@@ -1,0 +1,16 @@
+# Копия Paperclip/honor. НЕ УСТАНОВЛЕНО и НЕ ПРОВЕРЕНО на ПК. Пользователь: agents (systemd --user).
+# status_file в конфиге (~/honor-backup.json) пишет файл статуса в /var/lib/honor-status/agents/status.json.
+# Папку создаёт владелец вручную (owner agents, 0755; родитель /var/lib/honor-status root 0755).
+# Сама папка в юните не создаётся. Файл читает: backup.py status --file <путь>.
+[Unit]
+Description=Копия honor/Paperclip (run, потом verify)
+StartLimitIntervalSec=12h
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/honor-nadezhnost/backup.py --config %h/honor-backup.json run
+ExecStart=/usr/bin/python3 /opt/honor-nadezhnost/backup.py --config %h/honor-backup.json verify
+Restart=on-failure
+RestartSec=30min

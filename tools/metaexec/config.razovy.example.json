@@ -1,0 +1,23 @@
+{
+  "api_version": "v23.0",
+  "live": false,
+  "allow_budget": false,
+  "daily_limit": 10,
+  "daily_create_limit": 0,
+  "data_dir": "data",
+  "approvers": ["teamlead", "owner"],
+  "clients": {
+    "razovy1": {
+      "account": "act_000000000000000",
+      "mode": "full",
+      "type": "one_off",
+      "access_until": "2027-01-05T23:59:00+02:00",
+      "token_file": "tokens/razovy1.token",
+      "protected": [],
+      "etalon_create_adsets": [],
+      "etalon_copy_adsets": [],
+      "budget_caps": {},
+      "preflight": {}
+    }
+  }
+}

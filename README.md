@@ -2,7 +2,7 @@
 
 Honor Agency is a team of AI agents that runs paid advertising (Meta and Telegram Ads) for clients. Each agent has a role, a set of rules and a task queue. People make the decisions that matter: calls, deals, money, sending anything to a client, and switching ads on.
 
-This repository holds the documentation for the system (what it is, how to install it, how to connect accounts and how to keep it safe) and the code of its components: `agents/` (role instructions), `tools/` (watcher, bridge, bot and other tools) and `tower/` (interface sketch). Programs that the installer puts on the machine (Paperclip, Claude Code and others) are not part of this repository.
+This repository holds the documentation for the system (what it is, how to install it, how to connect accounts and how to keep it safe) and the code of its components: `agents/` (role instructions), `tools/` (watcher, bridge, bot and other tools) and `tower/` (3D tower and control panel). Programs that the installer puts on the machine (Paperclip, Claude Code and others) are not part of this repository.
 
 Русская версия: [README.ru.md](README.ru.md).
 
@@ -16,13 +16,17 @@ This repository holds the documentation for the system (what it is, how to insta
 - Turns a proposed change in Meta into a file. The change runs only after it is accepted and confirmed by a person.
 - Writes a row into a spreadsheet and a card on a board in Microsoft 365, only with a one-time permit.
 - Gives the owner a Telegram bot that takes tasks and reports results.
+- Turns new messages in client work chats and events from the daily summaries into tasks for the agents.
+- Publishes posts to one Facebook Page and one Instagram account from a plan that a person has approved (off by default).
+- Replies in Instagram Direct with a prepared text when a message matches a keyword rule (off by default), and lists who is still waiting for a reply.
+- Makes verified backup copies of the agency files and the Paperclip database dump.
 
 ## What it does not do
 
-- It does not send anything to clients or third parties. Drafts go to the owner for approval.
-- It does not create ads, campaigns or ad groups that go live. New ad groups are created paused.
+- The agents do not send anything to clients or third parties. Their drafts go to the owner for approval. Two separate programs do write outside, both off by default: `tools/posting` publishes posts from an approved plan, and `tools/otvet` answers incoming Direct messages with a fixed text. Neither of them uses a language model.
+- It does not create new ads, campaigns or ad groups that go live. New ad groups are created paused. The one exception is the group replacement in `tools/metaexec` (off by default, needs approval): it pauses the old group and switches on its copy.
 - It does not change payments, billing, roles, pixels or delete anything in Meta.
-- It does not turn on ads by itself. Switching on is done by a person.
+- It does not turn on ads on its own initiative. Switching on is done by a person, apart from the approved group replacement above.
 - It does not handle calls, deals or contracts.
 - It does not read passwords, SMS codes or keys that are not meant for it.
 
@@ -48,7 +52,14 @@ flowchart LR
 
 ## Tower
 
-In progress. Details: [tower/README.md](tower/README.md).
+A 3D building of the agency: each floor is a project, the people on it are the agents working on that project. A control panel shows who is waiting for your answer and lets you create and manage tasks in Paperclip. Details, limits and what has not been checked: [tower/README.md](tower/README.md).
+
+## Limitations
+
+- Launching ads through the Meta MCP server is not ready and is not part of this repository.
+- Automatic replies through the API (`tools/otvet`) need Meta app review: without Advanced Access only people who have a role on the app can be answered.
+- Tests use fake Meta and Paperclip servers. Posting, automatic replies, group replacement, intake from chats and the backup units have not been verified on live services or on a real machine from this copy of the repository. See the "Not checked" notes in each tool's documentation.
+- The documentation of the individual tools is written in Russian.
 
 ## Roles
 
@@ -106,7 +117,12 @@ Start in read-only mode. Turn on writes only after the owner says yes in writing
 | Voice transcription | Ready (local, runs by cron) | `tools/asr` |
 | Microsoft 365 writer | In progress (live pages not yet verified) | not in this repository yet |
 | Meta statistics reader | Ready (install by instructions) | `tools/metacollect` |
-| Tower (agency interface) | In progress | `tower/` |
+| Intake of client messages and events | Ready to try (live off by default) | `tools/intake` |
+| Post publishing by an approved plan | In progress (live off by default, not verified live) | `tools/posting` |
+| Instagram Direct auto reply | In progress (live off by default, needs Meta app review) | `tools/otvet` |
+| Backup and rights audit | In progress (units not installed or verified) | `tools/backup` |
+| Launching ads through Meta MCP | Not ready | not in this repository |
+| Tower (agency interface) | Ready to try | `tower/` |
 
 ## License
 

@@ -1,0 +1,29 @@
+{
+  "skip_words": ["не", "ні", "нет", "без"],
+  "rules": [
+    {
+      "id": "analiz",
+      "enabled": true,
+      "words": ["аналіз", "анализ", "analiz"],
+      "max_words": 4,
+      "text_file": "texts/analiz.txt",
+      "wants_list": false
+    },
+    {
+      "id": "limit",
+      "enabled": false,
+      "words": ["ліміт", "лимит", "limit"],
+      "max_words": 4,
+      "text_file": "texts/limit.txt",
+      "wants_list": false
+    },
+    {
+      "id": "guide",
+      "enabled": false,
+      "words": ["гайд", "guide"],
+      "max_words": 4,
+      "text_file": "texts/guide.txt",
+      "wants_list": true
+    }
+  ]
+}

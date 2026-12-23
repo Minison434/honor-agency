@@ -4,11 +4,13 @@ import os
 import shutil
 import tempfile
 import unittest
+from datetime import datetime, timezone
 
 from metaexec.config import (get_client, load_config, require_writable,
                              validate_preflight)
 from metaexec.errors import Refusal
 
+NOW_T = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -52,6 +54,20 @@ class ConfigTestBase(unittest.TestCase):
 
 
 class LoadConfigTests(ConfigTestBase):
+    def test_test_accounts_default_empty_and_listed(self):
+        self.assertEqual(load_config(self.write(base_cfg()))["test_accounts"], [])
+
+        def fn(c):
+            c["test_accounts"] = ["act_111"]
+        self.assertEqual(self.load_mut(fn)["test_accounts"], ["act_111"])
+
+    def test_test_accounts_bad_refused(self):
+        for bad in ("act_1", ["123"], ["act_x"], "act_1", [""]):
+            def fn(c, bad=bad):
+                c["test_accounts"] = bad
+            with self.assertRaises(Refusal):
+                self.load_mut(fn)
+
     def test_valid_loads_and_resolves_data_dir(self):
         cfg = load_config(self.write(base_cfg()))
         self.assertEqual(cfg["data_dir"], os.path.join(self.dir, "data"))
@@ -196,19 +212,19 @@ class ClientAccessTests(unittest.TestCase):
             get_client(self.cfg, "nobody")
 
     def test_require_writable_ok(self):
-        self.assertEqual(require_writable(self.cfg, "acme", "act_1")["mode"], "full")
+        self.assertEqual(require_writable(self.cfg, "acme", "act_1", NOW_T)["mode"], "full")
 
     def test_require_writable_unknown_client(self):
         with self.assertRaisesRegex(Refusal, "неизвестный клиент"):
-            require_writable(self.cfg, "nobody", "act_1")
+            require_writable(self.cfg, "nobody", "act_1", NOW_T)
 
     def test_require_writable_foreign_account(self):
         with self.assertRaisesRegex(Refusal, "не принадлежит"):
-            require_writable(self.cfg, "acme", "act_2")
+            require_writable(self.cfg, "acme", "act_2", NOW_T)
 
     def test_require_writable_watch_only(self):
         with self.assertRaisesRegex(Refusal, "watch_only"):
-            require_writable(self.cfg, "wat", "act_2")
+            require_writable(self.cfg, "wat", "act_2", NOW_T)
 
 
 

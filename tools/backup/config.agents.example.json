@@ -1,0 +1,23 @@
+{
+  "_comment": "Копия ПОД пользователем agents (без root). Агенты под тем же пользователем видят эту копию. pg_bin - ЗАГЛУШКА: путь embedded Postgres 18 внутри paperclipai, НЕ ПРОВЕРЕНО на ПК.",
+  "dest": "/srv/agents/honor-backup",
+  "sources": [
+    {"name": "honor", "path": "/srv/agents/honor"},
+    {"name": "paperclip-secrets", "path": "/srv/agents/.paperclip/instances/default/secrets"},
+    {"name": "paperclip-env", "path": "/srv/agents/.paperclip/instances/default/.env"},
+    {"name": "paperclip-config", "path": "/srv/agents/.paperclip/instances/default/config.json"},
+    {"name": "paperclip-companies", "path": "/srv/agents/.paperclip/instances/default/companies", "optional": true},
+    {"name": "paperclip-storage", "path": "/srv/agents/.paperclip/instances/default/data/storage", "optional": true}
+  ],
+  "exclude": [],
+  "db": {
+    "backups_dir": "/srv/agents/.paperclip/instances/default/data/backups",
+    "max_age_hours": 3,
+    "settle_seconds": 5
+  },
+  "pg_bin": "/srv/agents/.nvm/versions/node/v24.24.0/lib/node_modules/paperclipai/node_modules/@embedded-postgres/linux-x64/native/bin",
+  "min_free_gb": 20,
+  "free_check_paths": ["/", "/mnt/c"],
+  "second": null,
+  "status_file": "/var/lib/honor-status/agents/status.json"
+}

@@ -684,6 +684,32 @@ def format_table(rows):
     return "\n".join(out)
 
 
+ENH_CHECK = "автоулучшения"
+ENH_ON_PREFIX = "включены: "
+
+
+def enhancements_block(rows):
+    """Блок «Автоулучшения: выключить вручную» после таблицы. Пусто, если включённых и непроверенных нет."""
+    enh = [r for r in rows if r["check"] == ENH_CHECK]
+    on = [r for r in enh if r["result"] == ERROR]
+    unknown = [r for r in enh if r["result"] == UNCHECKED]
+    out = []
+    if on:
+        out.append("Автоулучшения: выключить вручную (названия из API)")
+        for r in on:
+            keys = str(r["detail"])
+            if keys.startswith(ENH_ON_PREFIX):
+                keys = keys[len(ENH_ON_PREFIX):]
+            out.append("{}: {}".format(r["object"], keys))
+    if unknown:
+        if out:
+            out.append("")
+        out.append("Проверить вручную (данных нет)")
+        for r in unknown:
+            out.append("{}: {}".format(r["object"], r["detail"]))
+    return "\n".join(out)
+
+
 def exit_code(rows):
     if not rows:
         return 2

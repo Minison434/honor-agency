@@ -31,6 +31,12 @@ class Denied(Refusal):
     """Ответ Paperclip получен, приёмки нет."""
 
 
+class Rejected(Denied):
+    """Явный отказ: задача связана с заявкой и Тимлид вернул её или задачу отменили.
+    Текст — как у Denied (перечень проблем); why — короткая причина отказа для авто-очереди."""
+    why = None
+
+
 class Unavailable(Refusal):
     """Paperclip недоступен или ответ непонятен."""
 
@@ -310,11 +316,37 @@ def _evaluate(issue, comments, prop, sha, now, company_id=None, teamlead_id=None
     return problems, None, None
 
 
+REJECT_OUTCOMES = ("rejected", "changes_requested")
+
+
+def _explicit_reject(issue, prop, company_id):
+    """Текст явного отказа или None. Задача должна быть связана с заявкой: identifier, строка
+    «metaexec: <client> <id>» в description и наша companyId. Отказ: lastDecisionOutcome в
+    REJECT_OUTCOMES или status cancelled."""
+    if not isinstance(issue, dict):
+        return None
+    if issue.get("identifier") != prop["issue"] or issue.get("companyId") != company_id:
+        return None
+    want = "metaexec: {} {}".format(prop["client"], prop["id"])
+    desc = issue.get("description")
+    desc_lines = [x.strip() for x in desc.split("\n")] if isinstance(desc, str) else []
+    if want not in desc_lines:
+        return None
+    state = issue.get("executionState")
+    outcome = state.get("lastDecisionOutcome") if isinstance(state, dict) else None
+    if outcome in REJECT_OUTCOMES:
+        return "решение Тимлида: {} (lastDecisionOutcome)".format(outcome)
+    if issue.get("status") == "cancelled":
+        return "задача отменена (status cancelled)"
+    return None
+
+
 def check(client, prop, sha, now, company_id=None, teamlead_id=None):
     """Accepted('paperclip:<HON-N>:<comment_id>', plan) при приёмке, иначе Denied.
 
     company_id и teamlead_id — из config (paperclip_company_id, paperclip_teamlead_id).
     Нет любого из них = Unavailable до запросов к Paperclip.
+    Явный отказ (см. _explicit_reject) — Rejected, он же Denied: прочие вызывающие видят то же.
     """
     _require_ids(company_id, teamlead_id)
     hon = prop["issue"]
@@ -322,7 +354,13 @@ def check(client, prop, sha, now, company_id=None, teamlead_id=None):
     comments = client.get_comments(hon)
     problems, cid, plan = _evaluate(issue, comments, prop, sha, now, company_id, teamlead_id)
     if problems or cid is None:
-        raise Denied("; ".join(problems) or "приёмка не найдена")
+        text = "; ".join(problems) or "приёмка не найдена"
+        why = _explicit_reject(issue, prop, company_id)
+        if why is not None:  # текст тот же, что у Denied; причина отказа — в why
+            err = Rejected(text)
+            err.why = why
+            raise err
+        raise Denied(text)
     who = Accepted("paperclip:{}:{}".format(hon, cid))
     who.plan = plan
     return who

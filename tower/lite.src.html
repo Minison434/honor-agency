@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honor Agency. Лёгкая версия</title>
+<style>
+/* Лёгкая версия для старых планшетов: без WebGL, без шрифтов и картинок, старый CSS и старый JS. */
+* { -webkit-box-sizing: border-box; box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #12151c; color: #f2efe8; font: 18px/1.4 "Golos Text", Roboto, "Segoe UI", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button { font: inherit; color: inherit; border: 0; background: none; margin: 0; cursor: pointer; }
+.wrap { max-width: 1024px; margin: 0 auto; padding: 14px 16px 40px; }
+.top { overflow: hidden; padding-bottom: 12px; border-bottom: 1px solid #39404d; }
+.top h1 { float: left; font: 700 15px/44px Arial, sans-serif; letter-spacing: 4px; text-transform: uppercase; }
+.top p { float: right; font-size: 14px; line-height: 44px; color: #b4bac4; }
+.top p.is-stale { color: #ffb08f; font-weight: 700; }
+.sum { padding: 14px 0 4px; font-size: 19px; color: #b4bac4; }
+.sum b, .sum span { display: block; }
+.sum b { font-weight: 700; font-size: 25px; line-height: 1.25; margin-bottom: 6px; color: #f2efe8; }
+.sum .n-ask { color: #d8f24a; }
+h2 { font: 700 14px/1.2 Arial, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: #b4bac4; margin: 22px 0 10px; }
+.asks li { background: #f2efe8; color: #17191d; padding: 14px 16px 16px; margin-bottom: 10px; border-left: 8px solid #d8f24a; }
+.asks .who { font-size: 15px; color: #4d525b; }
+.asks .q { font-size: 21px; font-weight: 700; line-height: 1.25; margin: 4px 0 6px; }
+.asks .why { font-size: 16px; color: #33373e; margin-top: 6px; }
+.asks .proj { font: 700 14px/1.2 Arial, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: #4d525b; }
+.asks .q small { font-size: 14px; font-weight: 400; color: #4d525b; }
+.asks .opts { margin: 0 0 8px 4px; }
+.asks .opts li { background: none; border: 0; margin: 0; padding: 3px 0 3px 18px; font-size: 17px; color: #33373e; }
+.asks .opts .rec { color: #17191d; font-weight: 700; }
+.asks .opts i { font-style: normal; font-size: 13px; background: #d8f24a; padding: 1px 6px; }
+.asks .more { min-height: 44px; padding: 6px 0; font-size: 17px; font-weight: 700; text-decoration: underline; color: #17191d; }
+.btns { margin-top: 12px; }
+.btn { display: inline-block; min-width: 180px; min-height: 56px; padding: 12px 20px; margin: 0 10px 6px 0; font-size: 18px; font-weight: 700; text-align: center; border: 2px solid #17191d; color: #17191d; background: transparent; }
+.btn-yes { background: #d8f24a; border-color: #a4bb1f; }
+.btn:active { opacity: .7; }
+.none { padding: 14px 16px; border: 1px dashed #4a5260; color: #b4bac4; font-size: 17px; }
+.floor { border: 1px solid #39404d; margin-bottom: 10px; background: #191d26; }
+.floor.has-ask { border-color: #d8f24a; }
+.floor.has-err { border-color: #ff6a4a; }
+.floor-h { display: block; width: 100%; text-align: left; padding: 12px 14px; min-height: 60px; overflow: hidden; }
+.floor-h .num { float: left; width: 62px; font: 400 34px/36px Georgia, "Times New Roman", serif; }
+.floor-h .nm { display: block; font-size: 21px; font-weight: 700; line-height: 1.2; }
+.floor-h .ld { display: block; font-size: 15px; color: #b4bac4; margin-left: 62px; }
+.floor-h .tog { float: right; font-size: 14px; color: #b4bac4; line-height: 36px; padding-left: 10px; }
+.agents { border-top: 1px solid #39404d; }
+.agents li { padding: 12px 14px 12px 100px; border-bottom: 1px solid #2a303b; position: relative; word-wrap: break-word; overflow-wrap: break-word; }
+.agents li:last-child { border-bottom: 0; }
+.st { position: absolute; left: 14px; top: 13px; width: 72px; text-align: center; font: 700 12px/1.1 Arial, sans-serif; }
+.st i { display: block; width: 22px; height: 22px; margin: 0 auto 4px; }
+.st-working i { background: #f2c078; border-radius: 11px; }
+.st-idle i { border: 2px solid #8d949f; border-radius: 11px; }
+.st-waiting i { background: #d8f24a; -webkit-transform: rotate(45deg) scale(.8); transform: rotate(45deg) scale(.8); }
+.st-error i { background: #ff6a4a; font: 700 18px/22px Arial, sans-serif; color: #12151c; font-style: normal; }
+.st-waiting { color: #d8f24a; }
+.st-error { color: #ff6a4a; }
+.st-idle { color: #8d949f; }
+.st-working { color: #f2c078; }
+.st-queued { color: #b4bac4; }
+.st-queued i { border: 2px dashed #8d949f; border-radius: 11px; }
+/* заблокировано — длинное слово: переносим по мягкому дефису (\u00ad), шрифт 11px, в 72px = «заблоки-/ровано» */
+.st-blocked { color: #8d949f; font-size: 11px; }
+.st-blocked i { border: 2px solid #8d949f; border-radius: 11px; }
+.role { font-size: 19px; font-weight: 700; }
+.state { font-size: 15px; color: #b4bac4; font-weight: 400; }
+.task { font-size: 17px; margin-top: 2px; }
+.last { font-size: 15px; color: #b4bac4; margin-top: 3px; }
+.agents .btn { border-color: #f2efe8; color: #f2efe8; margin-top: 10px; }
+.agents .btn-yes { color: #17191d; border-color: #d8f24a; }
+.foot { margin-top: 20px; font-size: 14px; color: #8d949f; }
+.foot a { color: #f2efe8; }
+.asks .q, .asks .why, .asks .who, .floor-h .nm, .task, .last, .role { word-wrap: break-word; overflow-wrap: break-word; }
+@media (max-width: 600px) { .top p { float: none; line-height: 1.4; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Honor Agency</h1><p id="stamp">Лёгкая версия. Демо: клиенты и цифры вымышлены</p></div>
+  <p class="sum" id="sum"></p>
+  <h2>Вопросы к вам</h2>
+  <ul class="asks" id="asks"></ul>
+  <h2>Проекты и люди</h2>
+  <div id="floors"></div>
+  <p class="foot">Полная версия с башней: <a href="honor-tower-3d.html?lite=0">honor-tower-3d.html</a>. Ей нужен свежий браузер и видеокарта.</p>
+</div>
+<script src="data.js"></script>
+<script>
+var DATA = /*DATA*/;
+var NUM = /*NUM*/;
+/*MODEL*/
+/*LIVE*/
+(function () {
+  var open = {}, openQ = {}, live = false, meta = null, curSig = null, POLL_MS = 30000;
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function pl(n, a, b, c) { var m = n % 100, k = n % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; }
+  function projectOf(id) { var i; for (i = 0; i < DATA.projects.length; i++) if (DATA.projects[i].id === id) return DATA.projects[i]; return null; }
+  function buttons(d) {
+    if (!d.yes || !d.no) return '';
+    return '<div class="btns"><button class="btn btn-yes" data-d="' + esc(d.id) + '" data-v="yes">' + esc(d.yes.label) + '</button>' +
+      '<button class="btn" data-d="' + esc(d.id) + '" data-v="no">' + esc(d.no.label) + '</button></div>';
+  }
+  // Плашка свежести: в живых данных текст из ageInfo, в демо остаётся подпись.
+  function stamp() {
+    var el = document.getElementById('stamp'), a;
+    if (!el || !live || !meta) return;
+    a = ageInfo(meta.generatedAt, new Date().getTime());
+    el.textContent = 'Лёгкая версия. ' + a.text;
+    el.className = a.stale ? 'is-stale' : '';
+  }
+  function render() {
+    var floors = derive(DATA), nums = live ? floorNumbers(floors) : NUM, h = '', f, a, d, k, m, st, ask, err, c, y = window.pageYOffset || 0, sum, cards, qs, all, lim, opts, sr;
+    sum = heroSummary(DATA, live && meta ? meta.doneToday : undefined);
+    document.getElementById('sum').innerHTML = '<b class="' + (sum.tasks ? 'n-ask' : '') + '">' + esc(sum.asks) + '</b><span>' + esc(sum.work) + '</span>' + (sum.done ? '<span>' + esc(sum.done) + '</span>' : '');
+    cards = askCards(DATA);
+    for (k = 0; k < cards.length; k++) {
+      c = cards[k]; d = null; qs = c.questions; all = !!openQ[c.id]; lim = all ? qs.length : Math.min(2, qs.length); opts = false;
+      for (m = 0; m < DATA.decisions.length; m++) if (DATA.decisions[m].id === c.id) d = DATA.decisions[m];
+      h += '<li><p class="proj">' + esc(c.project) + '</p>';
+      if (!qs.length) { sr = splitRef(c.title); h += '<p class="q">' + esc(sr.text) + (sr.ref ? ' <small>' + esc(sr.ref) + '</small>' : '') + '</p>'; }
+      for (m = 0; m < qs.length; m++) if (qs[m].options.length) opts = true;
+      for (m = 0; m < lim; m++) {
+        h += '<p class="q">' + esc(qs[m].prompt) + '</p>';
+        if (all && qs[m].options.length) {
+          h += '<ul class="opts">';
+          for (st = 0; st < qs[m].options.length; st++) h += '<li' + (qs[m].options[st].recommended ? ' class="rec"' : '') + '>' + esc(qs[m].options[st].label) + (qs[m].options[st].recommended ? ' <i>советуем</i>' : '') + '</li>';
+          h += '</ul>';
+        }
+      }
+      if (qs.length && (all || qs.length > lim || opts)) h += '<button class="more" data-q="' + esc(c.id) + '">' + (all ? 'Свернуть' : qs.length > lim ? moreQuestions(qs.length - lim) + ', показать все' : 'Показать варианты ответа') + '</button>';
+      h += '<p class="who">Ждёт ' + esc(c.since) + (c.who ? ' · спросил: ' + esc(c.who) : '') + '</p>' + (live ? (all || !qs.length ? '<p class="why">Отвечать в пульте</p>' : '') : buttons(d)) + '</li>';
+    }
+    document.getElementById('asks').innerHTML = h || '<li class="none" style="background:none;color:#b4bac4;border:1px dashed #4a5260">Вопросов к вам нет. Агенты работают сами.</li>';
+    h = '';
+    if (floors.length <= 1) h = '<p class="none">Проектов пока нет. Агенты ждут первого задания.</p>';
+    for (k = 1; k < floors.length; k++) {
+      f = floors[k]; ask = 0; err = 0;
+      for (m = 0; m < f.agents.length; m++) { if (f.agents[m].state === 'waiting') ask++; if (f.agents[m].state === 'error') err++; }
+      if (open[f.id] === undefined) open[f.id] = true;
+      h += '<div class="floor' + (ask ? ' has-ask' : '') + (err ? ' has-err' : '') + '"><button class="floor-h" data-f="' + esc(f.id) + '"><span class="tog">' + (MODE_LABEL[f.mode] ? MODE_LABEL[f.mode] + ' · ' : '') + (open[f.id] ? 'свернуть' : f.agents.length + ' ' + pl(f.agents.length, 'человек', 'человека', 'человек') + (ask ? ', ждёт «да»' : '') + (err ? ', ошибка' : '')) + '</span><span class="num">' + (nums[f.id] || '') + '</span><span class="nm">' + esc(f.name) + '</span>' + (f.lead ? '<span class="ld">' + esc(f.lead) + '</span>' : '') + '</button>';
+      if (open[f.id]) {
+        h += '<ul class="agents">';
+        for (m = 0; m < f.agents.length; m++) {
+          a = f.agents[m]; d = decisionOf(DATA, a.id); st = a.state;
+          h += '<li><div class="st st-' + st + '"><i>' + (st === 'error' ? '!' : '') + '</i>' + (st === 'waiting' ? 'ждёт «да»' : st === 'blocked' ? 'забло\u00adкировано' : STATE_LABEL[st]) + '</div><p class="role">' + esc(a.role) + '</p>' +
+            '<p class="task">' + esc(a.title) + '</p>' +
+            (a.last ? '<p class="last">Последний результат: ' + esc(a.last) + '</p>' : '') +
+            (d ? '<p class="task"><b>' + esc(d.title) + '</b></p>' + (live ? '<p class="last">Отвечать в пульте</p>' : buttons(d)) : '') +
+            (a.state === 'error' && !live ? '<button class="btn" data-r="' + esc(a.id) + '">Повторить сейчас</button>' : '') + '</li>';
+        }
+        h += '</ul>';
+      }
+      h += '</div>';
+    }
+    document.getElementById('floors').innerHTML = h;
+    window.scrollTo(0, y);
+  }
+  // Новый снимок: проверка, потом данные на месте. Одинаковые данные не перерисовываем.
+  function applyNormal(n) {
+    DATA.projects = n.data.projects; DATA.people = n.data.people; DATA.tasks = n.data.tasks; DATA.decisions = n.data.decisions;
+  }
+  function onData() {
+    var n = normalize(window.HONOR_DATA), s;
+    if (n) {
+      meta = n.meta;
+      s = JSON.stringify([n.data, n.meta.doneToday]);
+      if (s !== curSig) { curSig = s; applyNormal(n); live = true; render(); }
+    }
+    stamp();
+  }
+  function poll() {
+    var s = document.createElement('script');
+    function done() { if (s.parentNode) s.parentNode.removeChild(s); }
+    s.onload = function () { done(); onData(); };
+    s.onerror = function () { done(); stamp(); };
+    s.src = 'data.js?t=' + new Date().getTime();
+    document.body.appendChild(s);
+  }
+  document.onclick = function (e) {
+    var t = e.target || e.srcElement, a;
+    while (t && t !== document && !(t.getAttribute && (t.getAttribute('data-d') || t.getAttribute('data-f') || t.getAttribute('data-r') || t.getAttribute('data-q')))) t = t.parentNode;
+    if (!t || t === document) return;
+    if (t.getAttribute('data-d')) { if (!live) { decide(DATA, t.getAttribute('data-d'), t.getAttribute('data-v')); render(); } }
+    else if (t.getAttribute('data-q')) { openQ[t.getAttribute('data-q')] = !openQ[t.getAttribute('data-q')]; render(); }
+    else if (t.getAttribute('data-f')) { open[t.getAttribute('data-f')] = !open[t.getAttribute('data-f')]; render(); }
+    else if (!live) { a = taskOf(DATA, t.getAttribute('data-r')); if (a && a.state === 'error') { a.state = 'working'; a.detail = 'Повтор запущен вручную'; render(); } }
+  };
+  var tl = DATA.timeline, t0 = new Date().getTime(), idx = 0, loop = 0;
+  setInterval(function () {
+    if (live) return; // в живых данных демо-жизнь не идёт
+    var t = (new Date().getTime() - t0) / 1000, ch = false;
+    while (idx < tl.events.length && tl.events[idx].t <= t) ch = applyEvent(DATA, tl.events[idx++], loop) || ch;
+    if (t >= tl.loopSeconds) { t0 = new Date().getTime(); idx = 0; loop++; }
+    if (ch) render();
+  }, 1000);
+  var first = normalize(window.HONOR_DATA);
+  if (first) { meta = first.meta; curSig = JSON.stringify([first.data, first.meta.doneToday]); applyNormal(first); live = true; }
+  render(); stamp();
+  setInterval(poll, POLL_MS);
+})();
+</script>
+</body>
+</html>

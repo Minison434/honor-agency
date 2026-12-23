@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from metaexec.errors import Refusal
 from metaexec.graph import GraphError
-from metaexec.preflight import exit_code, format_table, run_preflight
+from metaexec.preflight import enhancements_block, exit_code, format_table, run_preflight
 
 NOW = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
 ACC_CFG = {"account": "act_123", "mode": "full"}
@@ -164,6 +164,52 @@ class PreflightBadTest(unittest.TestCase):
 
     def test_disapproved_ad_error(self):
         self.assertEqual(results(self.rows, "статус объявления"), ["error"])
+
+
+class EnhancementsBlockTest(unittest.TestCase):
+    def test_no_on_no_unknown_no_block(self):
+        rows = run(FakeGraph(GOOD_ADSET, [GOOD_AD], GOOD_STATS))
+        self.assertEqual(enhancements_block(rows), "")
+
+    def test_opt_in_keys_listed_per_ad(self):
+        ad = copy.deepcopy(GOOD_AD)
+        ad["creative"]["degrees_of_freedom_spec"]["creative_features_spec"]["text_optimizations"] = {
+            "enroll_status": "OPT_IN"}
+        ad["creative"]["contextual_multi_ads"] = {"enroll_status": "OPT_IN"}
+        rows = run(FakeGraph(GOOD_ADSET, [ad], GOOD_STATS))
+        block = enhancements_block(rows)
+        self.assertEqual(block.splitlines(), [
+            "Автоулучшения: выключить вручную (названия из API)",
+            "ad 1 Объявление А: text_optimizations, contextual_multi_ads"])
+
+    def test_bad_ad_opt_in_in_block(self):
+        rows = run(FakeGraph(bad_adset(), [bad_ad()], [{"data": []}]))
+        block = enhancements_block(rows)
+        self.assertIn("ad 2 Плохое: standard_enhancements", block)
+        self.assertNotIn("Проверить вручную", block)
+
+    def test_unknown_listed_in_manual_subblock(self):
+        ad = copy.deepcopy(GOOD_AD)
+        del ad["creative"]["degrees_of_freedom_spec"]
+        rows = run(FakeGraph(GOOD_ADSET, [ad], GOOD_STATS))
+        block = enhancements_block(rows)
+        self.assertEqual(block.splitlines()[0], "Проверить вручную (данных нет)")
+        self.assertIn("ad 1 Объявление А: нет данных", block)
+        self.assertNotIn("выключить вручную", block)
+
+    def test_both_blocks_separated(self):
+        bad = copy.deepcopy(GOOD_AD)
+        bad["id"] = "5"
+        bad["creative"]["degrees_of_freedom_spec"]["creative_features_spec"]["x"] = {
+            "enroll_status": "OPT_IN"}
+        unk = copy.deepcopy(GOOD_AD)
+        unk["id"] = "6"
+        del unk["creative"]["degrees_of_freedom_spec"]
+        rows = run(FakeGraph(GOOD_ADSET, [bad, unk], GOOD_STATS))
+        block = enhancements_block(rows)
+        self.assertIn("ad 5 Объявление А: x", block)
+        self.assertIn("\n\nПроверить вручную (данных нет)\n", block)
+        self.assertIn("ad 6 Объявление А: нет данных", block)
 
 
 class PreflightLinkTest(unittest.TestCase):

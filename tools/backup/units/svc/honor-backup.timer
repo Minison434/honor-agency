@@ -1,0 +1,10 @@
+# Таймер копии. НЕ УСТАНОВЛЕНО и НЕ ПРОВЕРЕНО на ПК.
+[Unit]
+Description=Ежедневная копия honor/Paperclip (svc)
+
+[Timer]
+OnCalendar=*-*-* 11:47:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

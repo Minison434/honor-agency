@@ -1,0 +1,13 @@
+{
+  "live": false,
+  "api_version": "v27.0",
+  "token_file": "~/.config/honor-otvet/token",
+  "data_dir": "data",
+  "rules_file": "rules.json",
+  "page_id": "100000000000001",
+  "ig_user_id": "",
+  "ig_username": "example_agency",
+  "test_only": [],
+  "max_per_hour": 20,
+  "max_per_day": 100
+}

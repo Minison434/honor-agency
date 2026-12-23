@@ -1,0 +1,11 @@
+{
+  "live": false,
+  "api_version": "v27.0",
+  "token_file": "~/.config/honor-posting/token",
+  "plan_dir": "plan",
+  "data_dir": "data",
+  "page_id": "",
+  "ig_user_id": "",
+  "ig_image_source": "page_photo",
+  "base_url": ""
+}

@@ -1,0 +1,30 @@
+/* Пульт в лёгкой версии: страница без башни, списки в одну колонку. */
+body { margin: 0; background: #12151c; color: #f2efe8; font: 17px/1.45 var(--sans); overflow: auto; height: auto; }
+body > .wrap { display: none; }
+#app button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+#app h1, #app h2, #app h3, #app p, #app ul, #app ol { margin: 0; padding: 0; }
+#app ul, #app ol { list-style: none; }
+#app .p-md ul { list-style: disc; padding-left: 22px; }
+#app .p-md ol { list-style: decimal; padding-left: 26px; }
+#app * { box-sizing: border-box; }
+#app { max-width: 760px; margin: 0 auto; padding: 14px 16px 90px; }
+.p-lite__top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #39404d; }
+.p-lite__top h1 { font-size: 15px; letter-spacing: .3em; text-transform: uppercase; }
+.p-lite__top a { color: #f2efe8; }
+#app #pdlg { color: var(--ink); }
+#app #pdlg button.p-btn, #app button.p-btn { padding: 10px 18px; border: 2px solid currentColor; text-align: center; }
+#app button.p-btn--go { background: var(--ask); color: var(--ask-ink); border-color: #8c9e1f; }
+#app button.p-opt { text-align: left; }
+#app button.p-opts--row, #app .p-opts--row button.p-opt { text-align: center; }
+#app button.p-opt[aria-pressed="true"] { background: var(--ink); color: #fff; }
+#app button.p-item { display: block; width: 100%; padding: 11px 13px; background: rgba(127, 127, 127, .16); border-left: 3px solid transparent; }
+#app button.p-qrow, #app button.p-task.is-ask { border-left-color: var(--ask); }
+#app button.p-close { padding: 6px 14px; border: 2px solid var(--ink); background: #f7f5f0; }
+#app button.p-link { display: inline-block; }
+#app button.p-sound { display: block; margin-top: 16px; }
+.p-lite__top ~ .hero h2 { font-size: 14px; letter-spacing: .1em; text-transform: uppercase; margin: 20px 0 8px; }
+#pbar, #ptoast { position: fixed; }
+#app #pcard { display: none; }
+#app .hero { width: auto; max-height: none; overflow: visible; padding: 0; }
+#app button.p-btn--bad { color: #a32a12; }
+#app .hero h2 { margin: 20px 0 8px; }

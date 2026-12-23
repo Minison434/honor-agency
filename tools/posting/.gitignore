@@ -1,0 +1,11 @@
+data/
+plan/
+*.jpg
+*.jpeg
+*.png
+__pycache__/
+*.pyc
+token
+status.md
+STOP
+config.json

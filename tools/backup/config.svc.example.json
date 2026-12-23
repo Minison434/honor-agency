@@ -1,0 +1,25 @@
+{
+  "_comment": "Копия ПОД пользователем svc (без root). База здесь не нужна: db = null.",
+  "dest": "/srv/svc/honor-backup",
+  "sources": [
+    {"name": "svc-metaexec", "path": "/srv/svc/metaexec"},
+    {"name": "svc-metaguard", "path": "/srv/svc/metaguard"},
+    {"name": "svc-metaguard-data", "path": "/srv/svc/metaguard-data"},
+    {"name": "svc-honor-bridge", "path": "/srv/svc/honor-bridge"},
+    {"name": "svc-tgads", "path": "/srv/svc/tgads"},
+    {"name": "svc-ms365-write", "path": "/srv/svc/ms365-write"},
+    {"name": "svc-honor-posting", "path": "/srv/svc/honor-posting"},
+    {"name": "svc-queue", "path": "/srv/svc/queue"},
+    {"name": "svc-meta-token", "path": "/srv/svc/meta.token", "optional": true},
+    {"name": "svc-paperclip-key", "path": "/srv/svc/paperclip.key", "optional": true},
+    {"name": "svc-ms365", "path": "/srv/svc/ms365", "optional": true},
+    {"name": "srv-honor-inbox", "path": "/srv/honor-inbox"}
+  ],
+  "exclude": [],
+  "db": null,
+  "pg_bin": null,
+  "min_free_gb": 20,
+  "free_check_paths": ["/", "/mnt/c"],
+  "second": null,
+  "status_file": "/var/lib/honor-status/svc/status.json"
+}

@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
+from tests.fakepaperclip import COMPANY_ID, TEAMLEAD_ID
+from metaexec import fixes as X
 from metaexec import proposal as P
 from metaexec.errors import Refusal
 from metaexec.executor import _snap, apply_proposal, rollback
@@ -50,7 +52,8 @@ def make_cfg(data_dir, live=True, allow_budget=True, daily_limit=10, daily_creat
                         **etalon_keys([]), "budget_caps": {}, "preflight": {}}
     return {"api_version": "v23.0", "live": live, "allow_budget": allow_budget,
             "daily_limit": daily_limit, "daily_create_limit": daily_create_limit,
-            "data_dir": data_dir, "approvers": ["teamlead"], "clients": clients}
+            "data_dir": data_dir, "approvers": ["teamlead"], "clients": clients,
+            "paperclip_company_id": COMPANY_ID, "paperclip_teamlead_id": TEAMLEAD_ID}
 
 
 def make_prop(actions, pid="p1", client="acme", account=ACC, author="bot",
@@ -102,16 +105,28 @@ class Base(unittest.TestCase):
         self.out = self.lines.append
 
     def apply(self, prop, h, live=True, now=NOW, cfg=None, approve=approve_ok,
-              plan_hash="auto"):
+              plan_hash="auto", clock=None):
         cfg = cfg or self.cfg
         if plan_hash == "auto":
             plan_hash = plan_hash_for(prop, h, cfg, self.journal, self.factory, now) if live else None
         return apply_proposal(prop, h, cfg, self.journal, self.factory,
-                              live, now, out=self.out, approve=approve, plan_hash=plan_hash)
+                              live, now, out=self.out, approve=approve, plan_hash=plan_hash,
+                              clock=clock)
 
-    def rollback(self, aid, live=True, now=NOW, cfg=None):
-        return rollback(aid, cfg or self.cfg, self.journal, self.factory, live, now,
-                        out=self.out)
+    def rollback(self, aid, live=True, now=NOW, cfg=None, approve=approve_ok,
+                 plan_hash="auto", clock=None):
+        """plan_hash='auto' для любого отката: хэш из dry-run (А), приёмка approve_ok."""
+        cfg = cfg or self.cfg
+        if live and plan_hash == "auto":
+            plan_hash = self.rb_plan_hash(aid, now, cfg)
+        return rollback(aid, cfg, self.journal, self.factory, live, now, out=self.out,
+                        approve=approve, plan_hash=plan_hash, clock=clock)
+
+    def rb_plan_hash(self, aid, now, cfg):
+        lines = []
+        rollback(aid, cfg, self.journal, self.factory, False, now, out=lines.append)
+        prefix = "план отката sha256: "
+        return next(x[len(prefix):] for x in lines if x.startswith(prefix))
 
     def seed_owned(self, oid, typ="create_adset", account=ACC, client="acme"):
         self.journal.append({"ts": "2026-12-01T10:00:00+00:00", "event": "done",
@@ -702,6 +717,7 @@ class RollbackTests(Base):
             self.rollback("p1#1")
 
     def test_rollback_ignores_daily_limit(self):
+        # откат не застревает из-за дневного лимита: лимит исчерпан, откат rename проходит
         cfg = make_cfg(self.data_dir, daily_limit=1)
         prop, h = make_prop([rename()])
         self.apply(prop, h, cfg=cfg)

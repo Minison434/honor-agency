@@ -1,0 +1,49 @@
+{
+  "live": false,
+  "api": "http://127.0.0.1:3100/api",
+  "key_file": "~/.config/sobytiya/paperclip.key",
+  "company_id": "00000000-0000-0000-0000-000000000000",
+  "inbox_dir": "/srv/honor-inbox",
+  "sroki_file": "_svodka/sroki.md",
+  "state_file": "data/state.json",
+  "stale_hours": 6,
+  "daily_limit": 6,
+  "daily_per_client": 2,
+  "max_open": 8,
+  "sources": {"trevogi": true, "prosby": true, "sroki": true},
+  "agents": {
+    "teamlead": "00000000-0000-0000-0000-000000000001",
+    "strateg": "00000000-0000-0000-0000-000000000002",
+    "bayer": "00000000-0000-0000-0000-000000000003",
+    "analitik": "00000000-0000-0000-0000-000000000004"
+  },
+  "priyom": {
+    "live": false,
+    "state_file": "data/priyom.json",
+    "honor_dir": "~/honor/clients",
+    "asr_dir": "/var/tmp/honor-asr",
+    "our_names": ["Manager", "AGENCY"],
+    "daily_limit": 30,
+    "daily_per_client": 12,
+    "quiet_minutes": 10,
+    "max_wait_minutes": 60,
+    "context": 25,
+    "new_chat_hours": 24,
+    "chats": {
+      "stretch": [],
+      "coffee": [],
+      "bikes": [],
+      "school": [],
+      "bakery": [],
+      "9primers": []
+    }
+  },
+  "clients": {
+    "stretch": {"mode": "полное ведение", "dir": "stretch/guard", "project_id": "00000000-0000-0000-0000-000000000005"},
+    "coffee": {"mode": "запуск и аналитика", "dir": "coffee/guard", "project_id": "00000000-0000-0000-0000-000000000006"},
+    "bikes": {"mode": "запускает СММ клиента", "dir": "bikes/guard", "project_id": ""},
+    "school": {"mode": "только наблюдаем", "dir": "_svodka/school", "project_id": "00000000-0000-0000-0000-000000000007"},
+    "bakery": {"mode": "только наблюдаем", "dir": "bakery/guard", "project_id": ""},
+    "9primers": {"mode": "только наблюдаем", "dir": "_svodka/9primers", "project_id": "00000000-0000-0000-0000-000000000008"}
+  }
+}

@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import unittest.mock
 
 import bot as B
@@ -301,6 +302,21 @@ class BotTest(unittest.TestCase):
         self.bot.outbox_once()
         self.assertEqual(self.api.sent, [])
         self.assertTrue(os.path.exists(os.path.join(self.bot.outbox_dir, "a.txt")))
+
+    def test_shared_outbox_sent_once_symlink_and_readonly_skipped(self):
+        self.owner(42)
+        sh = self.bot.shared_outbox = os.path.join(self.home, "shared")
+        os.makedirs(sh)
+        with open(os.path.join(sh, "b.txt"), "w", encoding="utf-8") as f:
+            f.write("hey")
+        os.symlink(os.path.join(self.home, "state.json"), os.path.join(sh, "l.txt"))
+        with mock.patch("os.access", return_value=False):
+            self.bot.outbox_once()
+        self.assertEqual(self.api.sent, [])
+        self.bot.outbox_once()
+        self.bot.outbox_once()
+        self.assertEqual(self.api.sent, [(42, "hey")])
+        self.assertTrue(os.path.exists(os.path.join(sh, "sent", "b.txt")))
 
 
 if __name__ == "__main__":

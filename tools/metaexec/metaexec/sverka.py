@@ -8,6 +8,7 @@ import csv
 from datetime import date, datetime, timedelta, timezone
 
 from metaexec.errors import Refusal
+from metaexec.fixes import FIX_TYPES
 
 REQUIRED_COLUMNS = ("event_time", "event_type", "object_id", "actor_name")
 COLUMNS = ("event_time", "event_type", "translated_event_type", "actor_name",
@@ -17,6 +18,8 @@ CREATE_TYPES = ("create_campaign", "create_adset", "copy_adset")
 BEFORE_INTENT = timedelta(seconds=60)
 AFTER_DONE = timedelta(minutes=5)
 NO_DONE_WINDOW = timedelta(minutes=10)
+WINDOW_EVENTS = ("intent", "created", "done", "rollback_intent", "rollback_done")
+TARGET_MARK = "target"
 
 
 def load_activities(path):
@@ -73,47 +76,43 @@ def _accepts(kind, rollback, event_type):
 
 
 def _windows(records, account):
-    """Окна действий журнала: (kind, rollback, object_ids, start, end)."""
+    """Короткие окна у каждой записи действия: (kind, rollback, object_ids, start, end).
+
+    intent, created, done, rollback_intent, rollback_done: [ts - BEFORE_INTENT, ts + AFTER_DONE].
+    intent без done/created у действия: [ts - BEFORE_INTENT, ts + NO_DONE_WINDOW].
+    rollback_done без response (сверка без запроса) окна не даёт. Targeting и enhancements
+    (FIX_TYPES) окон не дают никогда. manual_* в окна не входят."""
     groups = {}
     for r in records:
         aid = r.get("action_id")
-        if aid is None:
+        if aid is None or r.get("event") not in WINDOW_EVENTS:
             continue
-        g = groups.setdefault(aid, {"intent": [], "done": [], "rollback_intent": [],
-                                    "rollback_done": []})
-        ev = r.get("event")
-        if ev in g:
-            g[ev].append(r)
+        groups.setdefault(aid, []).append(r)
 
     out = []
-    for g in groups.values():
-        intents = g["intent"]
+    for recs in groups.values():
+        intents = [r for r in recs if r.get("event") == "intent"]
         if not intents or intents[0].get("account") != account:
             continue
         kind = intents[0].get("type")
-        ids = {str(r["object_id"]) for r in g["intent"] + g["done"]
-               if r.get("object_id") is not None}
-        out.append(_window(kind, False, ids, g["intent"], g["done"]))
-        rb = g["rollback_intent"]
-        if rb:
-            rb_kind = rb[0].get("type") or kind
-            out.append(_window(rb_kind, True, ids, rb, g["rollback_done"]))
-    return [w for w in out if w is not None]
-
-
-def _window(kind, rollback, ids, intents, dones):
-    starts = [_parse_time(r.get("ts")) for r in intents]
-    if not starts or any(s is None for s in starts):
-        return None
-    start = min(starts) - BEFORE_INTENT
-    if dones:
-        ends = [_parse_time(r.get("ts")) for r in dones]
-        if any(e is None for e in ends):
-            return None
-        end = max(ends) + AFTER_DONE
-    else:
-        end = max(starts) + NO_DONE_WINDOW
-    return (kind, rollback, ids, start, end)
+        ids = {str(r["object_id"]) for r in recs if r.get("object_id") is not None}
+        has_done = any(r.get("event") in ("done", "created") for r in recs)
+        for r in recs:
+            ev = r.get("event")
+            rkind = r.get("type") or kind
+            if rkind in FIX_TYPES:
+                continue
+            if ev == "rollback_done" and r.get("response") is None:
+                continue
+            ts = _parse_time(r.get("ts"))
+            if ts is None:
+                continue
+            if ev == "intent" and not has_done:
+                end = ts + NO_DONE_WINDOW
+            else:
+                end = ts + AFTER_DONE
+            out.append((rkind, ev.startswith("rollback_"), ids, ts - BEFORE_INTENT, end))
+    return out
 
 
 def _explained(act_time, object_id, event_type, windows):
@@ -151,6 +150,9 @@ def outside_journal(activities, records, account, since=None):
         etype = act.get("event_type") or ""
         if etype.startswith(BILLING_PREFIX):
             continue
+        if TARGET_MARK in etype:  # targeting всегда в отчёте, журналом не объясняется
+            out.append(act)
+            continue
         t = _parse_time(act.get("event_time"))
         if since_date is not None and t is not None and t.date() < since_date:
             continue
@@ -165,8 +167,11 @@ def format_report(rows):
         return "изменений вне журнала нет"
     lines = []
     for r in rows:
-        lines.append("{} | {} | {} | {} {}".format(
+        line = "{} | {} | {} | {} {}".format(
             r.get("event_time") or "", r.get("actor_name") or "",
             r.get("event_type") or "", r.get("object_id") or "",
-            r.get("object_name") or ""))
+            r.get("object_name") or "")
+        if TARGET_MARK in (r.get("event_type") or ""):
+            line += " | сверить человеку"
+        lines.append(line)
     return "\n".join(lines)
