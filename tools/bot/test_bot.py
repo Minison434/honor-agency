@@ -280,6 +280,17 @@ class BotTest(unittest.TestCase):
         self.bot.handle_update(upd(1, 42, None, video={"file_id": "v", "file_size": 3}))
         self.assertTrue(self.queued()[0].endswith(".mp4"))
 
+    def test_dev_note_once(self):
+        self.owner(42)
+        os.makedirs(os.path.join(self.bot.home, "dev"))
+        with open(os.path.join(self.bot.home, "dev", "a.txt"), "w", encoding="utf-8") as f:
+            f.write("готово")
+        self.bot.dev_once()
+        self.bot.dev_once()
+        parts = self.queued()
+        self.assertEqual(len(parts), 1)
+        self.assertIn("готово", parts[0])
+
     def test_new_and_status(self):
         self.owner(42)
         self.bot.state["session_id"] = "x"

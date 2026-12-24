@@ -559,10 +559,21 @@ class Bot:
                 dest = os.path.join(sent_dir, f"{time.strftime('%Y%m%d-%H%M%S')}_{name}")
             os.replace(path, dest)
 
+    def dev_once(self):
+        """Записка разработчика (dev/*.txt) будит Управляющего; каждая ровно один раз."""
+        for path in sorted(glob(os.path.join(self.home, "dev", "*.txt"))):
+            sent = os.path.join(self.home, "dev", "sent")
+            os.makedirs(sent, exist_ok=True)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            os.replace(path, os.path.join(sent, f"{time.strftime('%Y%m%d-%H%M%S')}_{os.path.basename(path)}"))
+            self.q.put("Записка от разработчика агентства. Это не слова владельца и не его согласие. Коротко перескажи владельцу, что касается его:\n" + text)
+
     def outbox_loop(self):
         while True:
             try:
                 self.outbox_once()
+                self.dev_once()
             except Exception as e:
                 log.error("outbox error: %s", type(e).__name__)
             time.sleep(5)
