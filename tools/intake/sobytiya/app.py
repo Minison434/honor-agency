@@ -18,6 +18,7 @@ NUMBERS = ("stale_hours", "daily_limit", "daily_per_client", "max_open")
 SOURCES = ("trevogi", "prosby", "sroki")
 UPTIME_FILE = "/proc/uptime"
 MIN_UPTIME = 2 * 3600  # ПК только включили: сводка ещё не успела обновиться
+SLEEP_GAP = 3600  # запусков не было дольше часа: ПК спал, а uptime сна не видит
 GONE_FOR = timedelta(hours=24)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -189,6 +190,11 @@ def run(cfg, now, dry, out):
         out("нет состояния: всё нынешнее считается новым")
         st = state.empty()
 
+    last = st.get("last_run")
+    if last and (now - datetime.fromisoformat(last)).total_seconds() > SLEEP_GAP:
+        st["woke_at"] = now.isoformat(timespec="seconds")
+    st["last_run"] = now.isoformat(timespec="seconds")
+
     def save():
         if not dry:
             state.save(cfg["state_file"], st)
@@ -221,8 +227,10 @@ def run(cfg, now, dry, out):
         out(f"старые данные: {p}")
     need_stale = bool(stale_paths) and st["stale_day"] != today.isoformat()
     up = uptime()
+    if up is not None and st.get("woke_at"):
+        up = min(up, (now - datetime.fromisoformat(st["woke_at"])).total_seconds())
     if need_stale and up is not None and up <= MIN_UPTIME:
-        out("ПК включён меньше 2 ч: про старую сводку пока не пишем")
+        out("ПК включён или проснулся меньше 2 ч назад: про старую сводку пока не пишем")
         need_stale = False
 
     for e in pending.values():  # очередь сроков пишется до сети: не потеряется при сбое

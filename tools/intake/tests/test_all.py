@@ -136,6 +136,10 @@ class Base(unittest.TestCase):
     def next_day(self, days=1):
         self.now += timedelta(days=days)
         self.srv.created_at = self.now.isoformat()
+        st = state.load(self.state_path)  # ПК не спал: прошлый запуск был только что
+        if st and st.get("last_run"):
+            st["last_run"] = (self.now - timedelta(minutes=10)).isoformat()
+            state.save(self.state_path, st)
 
 
 A1 = "- НОВАЯ · ТРЕВОГА · отклонённые объявления · Banner 1: объявление отклонено, группа 111"
@@ -483,7 +487,7 @@ class Changes(Base):
         self.start()
         self.alarms("stretch", A1)
         self.cli("--once")
-        self.now += timedelta(hours=10)
+        self.next_day(10 / 24)
         self.alarms("stretch", age_h=7)
         self.cli("--once")
         os.unlink(os.path.join(self.inbox, "stretch/guard/trevogi.md"))
@@ -555,6 +559,19 @@ class Stale(Base):
         self.cli("--once")
         self.assertEqual(self.posts(), 0)
         self.uptime = 2 * 3600 + 1
+        self.cli("--once")
+        self.assertEqual(self.posts(), 1)
+
+    def test_no_stale_task_soon_after_sleep(self):
+        self.start()
+        self.cli("--once")
+        self.now += timedelta(hours=10)  # ПК спал, uptime при этом большой
+        self.alarms("stretch", A1, age_h=10)
+        for minutes in (0, 50, 50):
+            self.now += timedelta(minutes=minutes)
+            self.cli("--once")
+            self.assertEqual(self.posts(), 0)
+        self.now += timedelta(minutes=21)
         self.cli("--once")
         self.assertEqual(self.posts(), 1)
 
