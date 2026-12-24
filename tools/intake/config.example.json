@@ -44,6 +44,7 @@
     "bikes": {"mode": "запускает СММ клиента", "dir": "bikes/guard", "project_id": ""},
     "school": {"mode": "только наблюдаем", "dir": "_svodka/school", "project_id": "00000000-0000-0000-0000-000000000007"},
     "bakery": {"mode": "только наблюдаем", "dir": "bakery/guard", "project_id": ""},
-    "9primers": {"mode": "только наблюдаем", "dir": "_svodka/9primers", "project_id": "00000000-0000-0000-0000-000000000008"}
+    "9primers": {"mode": "только наблюдаем", "dir": "_svodka/9primers", "project_id": "00000000-0000-0000-0000-000000000008"},
+    "pochta": {"mode": "только наблюдаем", "dir": "owner/m365", "mailbox": true, "project_id": ""}
   }
 }

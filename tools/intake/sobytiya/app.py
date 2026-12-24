@@ -17,6 +17,8 @@ ROLES = ("teamlead", "strateg", "bayer", "analitik")
 NUMBERS = ("stale_hours", "daily_limit", "daily_per_client", "max_open")
 SOURCES = ("trevogi", "prosby", "sroki")
 UPTIME_FILE = "/proc/uptime"
+MAILBOX_FILE = "pochta-prosby.md"  # рабочая почта и доска владельца: только просьбы
+MAILBOX_STALE_HOURS = 14  # по умолчанию для mailbox: ночью файл не обновляется 10 ч
 MIN_UPTIME = 2 * 3600  # ПК только включили: сводка ещё не успела обновиться
 SLEEP_GAP = 3600  # запусков не было дольше часа: ПК спал, а uptime сна не видит
 GONE_FOR = timedelta(hours=24)
@@ -56,6 +58,9 @@ def load_config(path):
                 or not isinstance(c.get("enabled", True), bool):
             raise ConfigError(f"config: клиент {name}: нужны mode (из списка), dir; "
                               "project_id строка, enabled true/false")
+        if not isinstance(c.get("mailbox", False), bool) \
+                or "stale_hours" in c and (type(c["stale_hours"]) is not int or c["stale_hours"] < 0):
+            raise ConfigError(f"config: клиент {name}: mailbox true/false, stale_hours целое >= 0")
     switches = cfg.setdefault("sources", {})
     if not isinstance(switches, dict) or set(switches) - set(SOURCES) \
             or not all(isinstance(v, bool) for v in switches.values()):
@@ -71,6 +76,14 @@ def load_config(path):
 
 def enabled(cfg, client):
     return client in cfg["clients"] and cfg["clients"][client].get("enabled", True)
+
+
+def _hours(cfg, client):
+    """Порог старости файлов клиента: свой stale_hours, для mailbox 14, иначе общий."""
+    c = cfg["clients"][client]
+    if "stale_hours" in c:
+        return c["stale_hours"]
+    return MAILBOX_STALE_HOURS if c.get("mailbox", False) else cfg["stale_hours"]
 
 
 def uptime():
@@ -136,8 +149,10 @@ def collect(cfg, now):
     for client, c in cfg["clients"].items():
         if not enabled(cfg, client):
             continue
-        for name in ("trevogi.md", "prosby.md"):
-            if not switches[name[:-3]]:
+        mailbox = c.get("mailbox", False)
+        names = (MAILBOX_FILE,) if mailbox else ("trevogi.md", "prosby.md")
+        for name in names:
+            if not switches["prosby" if mailbox else name[:-3]]:
                 continue
             path = os.path.join(inbox, c["dir"], name)
             res = read(path)
@@ -145,7 +160,7 @@ def collect(cfg, now):
                 continue
             lines, mtime = res
             day = sources.data_day(lines) if name == "trevogi.md" else None
-            if sources.is_stale(mtime, day, now, cfg["stale_hours"]):
+            if sources.is_stale(mtime, day, now, _hours(cfg, client)):
                 stale[path] = client
             elif name == "trevogi.md" and lines[0].startswith("# Тревоги:"):
                 fresh.add(path)
@@ -293,11 +308,13 @@ def run(cfg, now, dry, out):
             out(f"предел на клиента {client}: {kind} ждёт")
             continue
         if kind == tasks.STALE_KIND:
-            title, priority, description = tasks.build_stale(stale_paths, cfg["stale_hours"], today, stale_key)
+            hours = min(_hours(cfg, stale[p]) for p in stale_paths)  # самый строгий из устаревших
+            title, priority, description = tasks.build_stale(stale_paths, hours, today, stale_key)
             agent, project = cfg["agents"]["teamlead"], ""
         else:
             c = cfg["clients"][client]
-            title, priority, description = tasks.build(kind, client, c["mode"], found, today)
+            title, priority, description = tasks.build(kind, client, c["mode"], found, today,
+                                                       mailbox=c.get("mailbox", False))
             agent, project = cfg["agents"][tasks.assignee(kind, c["mode"])], c.get("project_id", "")
         issue = {
             "title": clean(title), "description": description, "status": "todo",

@@ -11,6 +11,8 @@ DATA_NOTE = ("Строки ниже взяты из файлов агентст�
 LIMITS = ("клиенту ничего не отправлять", "в рекламе ничего не менять руками",
           "правки только через очередь заявок")
 WATCH_LIMITS = ("в кабинете ничего не менять и не предлагать запускать",)
+MAILBOX_LIMITS = ("из почты ничего не отправлять и никому не отвечать",
+                  "в Planner, в рекламе и в кабинетах ничего не менять")
 STALE_KIND = "stale"
 
 
@@ -32,7 +34,7 @@ def _body(what, lines, paths, deliver, limits, keys):
     return "\n".join(out)
 
 
-def build(kind, client, mode, events, today):
+def build(kind, client, mode, events, today, mailbox=False):
     """(title, priority, description) для всех событий одного клиента одного вида."""
     n = len(events)
     lines = []
@@ -42,8 +44,14 @@ def build(kind, client, mode, events, today):
             line += f" [срок был {e.day[8:10]}.{e.day[5:7]}, задача ждала из-за предела]"
         lines.append(line)
     paths = list(dict.fromkeys(e.path for e in events))
-    limits = LIMITS + (WATCH_LIMITS if mode == WATCH else ())
-    if kind == "sroki":
+    limits = MAILBOX_LIMITS if mailbox else LIMITS + (WATCH_LIMITS if mode == WATCH else ())
+    if mailbox:  # рабочая почта и доска владельца: см. sources.read_file, pochta-prosby.md
+        title = f"Почта и доска ждут ответа: {n}"
+        what = f"Что случилось: в рабочей почте и на доске владельца ждут ответа или просрочено, всего {n}."
+        deliver = (f"черновики ответов в ~/honor/clients/{client}/99_vyvody/otvety-{today.isoformat()}.md; "
+                   "по просроченным задачам что мешает и что сделать, комментарием в задаче.")
+        priority = "high"
+    elif kind == "sroki":
         title = f"Сроки {client}: {n}"
         what = f"Что случилось: подходят сроки по клиенту {client} (сегодня или завтра по Киеву), всего {n}."
         deliver = "проверить по каждому сроку, что готово и чего не хватает, ответ комментарием в задаче."
