@@ -25,7 +25,7 @@ MSG_LIMIT = 4000
 RUN_TIMEOUT = 1200
 PAIR_MAX_FAILS = 5
 API = "https://api.telegram.org"
-TOO_BIG = "Файл больше 20 МБ, не беру."
+TOO_BIG = "Файл больше 20 МБ, Telegram ботам такие не отдаёт. Если он есть в чате клиента, сборщик заберёт его оттуда сам за полчаса."
 LIMIT_TEXT = "Упёрся в лимит подписки, продолжу после сброса."
 
 LIMIT_RE = re.compile(r"usage limit|rate limit", re.I)
@@ -374,7 +374,7 @@ class Bot:
             else:
                 self.q.put(text)
             return
-        if "voice" in msg or "photo" in msg or "document" in msg:
+        if "voice" in msg or "photo" in msg or "document" in msg or "video" in msg:
             self.handle_file(msg)
 
     def _read_pair_code(self):
@@ -415,6 +415,11 @@ class Bot:
         self.save_state()
         self.send(self.state["owner_id"], "Забыл прошлый разговор. Начинаем с чистого листа.")
 
+    def too_big(self, obj, caption):
+        self.send(self.state["owner_id"], TOO_BIG)
+        self.q.put(f"Владелец прислал файл больше 20 МБ, бот его не скачал. Имя: {obj.get('file_name') or 'без имени'}, размер: {obj.get('file_size')}. "
+                   f"Ищи по имени и размеру в media чатов клиентов (01_perepiska/telegram). Подпись: {caption or 'нет'}")
+
     def handle_file(self, msg):
         owner = self.state["owner_id"]
         if "voice" in msg:
@@ -425,22 +430,23 @@ class Bot:
                 return
             obj, kind = max(photos, key=lambda p: p.get("file_size") or 0), "photo"
         else:
-            obj, kind = msg["document"], "document"
+            kind = "video" if "video" in msg else "document"
+            obj = msg[kind]
         caption = (msg.get("caption") or "").strip()
         if (obj.get("file_size") or 0) > MAX_FILE:
-            self.send(owner, TOO_BIG)
+            self.too_big(obj, caption)
             return
         try:
             info = self.api.get_file(obj["file_id"])
             fpath = info.get("file_path", "")
             if (info.get("file_size") or 0) > MAX_FILE:
-                self.send(owner, TOO_BIG)
+                self.too_big(obj, caption)
                 return
-            name = obj.get("file_name") or fpath if kind == "document" else fpath
+            name = obj.get("file_name") or fpath if kind in ("document", "video") else fpath
             dest = os.path.join(self.files_dir, make_file_name(safe_ext(name)))
             data = self.api.download(fpath, MAX_FILE)
             if len(data) > MAX_FILE:
-                self.send(owner, TOO_BIG)
+                self.too_big(obj, caption)
                 return
             with open(dest, "wb") as f:
                 f.write(data)

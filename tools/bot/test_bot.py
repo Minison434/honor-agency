@@ -271,7 +271,14 @@ class BotTest(unittest.TestCase):
         self.owner(42)
         self.bot.handle_update(upd(1, 42, None, document={"file_id": "d", "file_size": 21 * 1024 * 1024}))
         self.assertEqual(self.sent_texts(), [B.TOO_BIG])
-        self.assertEqual(self.queued(), [])
+        self.assertIn("больше 20 МБ", self.queued()[0])
+
+    def test_video_saved(self):
+        self.owner(42)
+        self.api.file_info["v"] = {"file_path": "videos/file_2.mp4"}
+        self.api.blobs["videos/file_2.mp4"] = b"mp4"
+        self.bot.handle_update(upd(1, 42, None, video={"file_id": "v", "file_size": 3}))
+        self.assertTrue(self.queued()[0].endswith(".mp4"))
 
     def test_new_and_status(self):
         self.owner(42)
