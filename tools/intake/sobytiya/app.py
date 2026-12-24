@@ -152,7 +152,7 @@ def collect(cfg, now):
         mailbox = c.get("mailbox", False)
         names = (MAILBOX_FILE,) if mailbox else ("trevogi.md", "prosby.md")
         for name in names:
-            if not switches["prosby" if mailbox else name[:-3]]:
+            if not mailbox and not switches[name[:-3]]:  # у почты свой выключатель: enabled
                 continue
             path = os.path.join(inbox, c["dir"], name)
             res = read(path)

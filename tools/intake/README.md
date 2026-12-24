@@ -31,7 +31,7 @@ python3 -m sobytiya --status
 - Пустой `project_id`: задача без проекта. Пропуск клиента только по `"enabled": false`.
 - `sources` выключает источники (`trevogi`, `prosby`, `sroki`). Когда заработает `priyom`, `prosby` выключить.
 - `@` в чужом тексте заменяется на `(at)`.
-- Почта: клиент с `"mailbox": true` (пример в `config.example.json`, пункт `pochta`). Свой `dir` в `config.json`, файл `pochta-prosby.md` пишет сборщик. Порог старости `stale_hours` по умолчанию 14 ч, его можно задать в клиенте. Первый раз: `python3 -m sobytiya --dry-run`.
+- Почта: клиент с `"mailbox": true` (пример в `config.example.json`, пункт `pochta`). Свой `dir` в `config.json`, файл `pochta-prosby.md` пишет сборщик. Выключатель у почты свой, `enabled` клиента: `sources.prosby` на неё не действует. Порог старости `stale_hours` по умолчанию 14 ч, его можно задать в клиенте. Первый раз: `python3 -m sobytiya --dry-run`.
 - Состояние `data/state.json`. Если файл битый, скрипт останавливается и его не трогает.
 
 # priyom: приём задач из рабочих чатов

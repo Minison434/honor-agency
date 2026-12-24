@@ -780,8 +780,16 @@ class Mailbox(Base):
         self.assertNotIn("owner/m365/trevogi.md", self.out)
         self.assertNotIn("owner/m365/prosby.md", self.out)
 
-    def test_prosby_switch_turns_mailbox_off(self):
-        self.write_cfg(sources={"prosby": False})
+    def test_prosby_switch_does_not_touch_mailbox(self):
+        self.cfg["sources"] = {"prosby": False}
+        self.write_cfg()
+        self.mailbox(P1)
+        self.cli("--once")
+        self.assertEqual(self.posts(), 1)
+
+    def test_mailbox_off_by_enabled(self):
+        self.cfg["clients"]["pochta"]["enabled"] = False
+        self.write_cfg()
         self.mailbox(P1)
         self.cli("--once")
         self.assertEqual(self.posts(), 0)
